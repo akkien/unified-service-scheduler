@@ -1,0 +1,44 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+*.tsbuildinfo
+
+# Tests / coverage
+coverage/
+junit.xml
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-error.log
+
+# Yarn 4 (node-modules linker; keep plugins/releases if ever added)
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+.pnp.*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Claude Code local (per-user) settings
+.claude/settings.local.json
+
+# Prisma generated client if output is customised
+api/src/generated/
+
+.mcp.json

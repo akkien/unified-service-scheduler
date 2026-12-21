@@ -1,0 +1,369 @@
+# System Design — Unified Service Scheduler
+
+Keyloop · Ownership domain · Dealership service scheduling.
+
+**Scope in one line:** a REST API that confirms a dealership service appointment only when a service bay and a
+qualified technician are both free for the entire service duration, and that stays correct under concurrent requests.
+Behaviour, acceptance criteria (AC-xx) and assumptions (A-xx) are defined in [spec.md](spec.md); key decisions are in
+[adr/](adr/). This document describes *how* the system meets them.
+
+Sections 1–6 cover architecture, components, data flow, technology choices, observability and GenAI usage;
+sections 7–11 add the data model, concurrency strategy, API surface, quality attributes, and how the design evolves
+and which risks it carries.
+
+## Key assumptions
+
+The product requirements leave several points open. These are the assumptions that shape the design most; all 20,
+with rationale, are in [spec §4](spec.md#4-assumptions-confirmed-2026-12-20) (A-01 – A-20, confirmed 2026-12-20).
+
+| Assumption | Effect on the design |
+| --- | --- |
+| Staff (service advisors) book on the customer's behalf; no authentication in this release (A-01, A-02) | Internal API; OIDC at an API gateway is the production path (section 1) |
+| Customers, vehicles and all dealership reference data are seeded and read-only; the customer must own the vehicle (A-04, A-05) | Scope stays on booking; reference-data module is read-only |
+| Bays and technicians belong to one dealership; bays are interchangeable; "qualified" = a technician ↔ service-type row (A-03, A-07, A-08) | Composite FKs enforce dealership scope; qualification is a join table (section 7) |
+| Fixed duration per service type; bay and technician are both held for `[start, start + duration)` (A-06, A-10) | Half-open ranges everywhere; back-to-back bookings are legal (A-14) |
+| The system auto-assigns the free bay and technician with the lowest `code` (A-09) | Deterministic allocation, easy to test; no resource choice in the API |
+| Each dealership has an IANA time zone and one opening interval per weekday; starts are 15-min aligned, in the future and ≤ 90 days ahead (A-11 – A-13, A-15) | Store UTC, evaluate rules in local time with Luxon (ADR-0007) |
+| A vehicle cannot be in two overlapping confirmed appointments, at any dealership (A-18) | Third exclusion constraint on `vehicle_id` (section 8) |
+| Booking is immediately `CONFIRMED`; cancellation before start frees the slot (A-16, A-17) | No hold state; exclusion constraints count only `CONFIRMED` rows |
+| Create accepts an optional `Idempotency-Key` (A-19) | Key + request hash stored on the appointment row (ADR-0008) |
+
+---
+
+## 1. Architecture diagram
+
+```mermaid
+flowchart LR
+  subgraph Clients
+    WEB["React booking page<br/>(optional, ADR-0004)"]
+    SWAG["Swagger UI /docs"]
+    HTTP["examples.http / curl"]
+  end
+
+  GW["API gateway + OIDC IdP<br/>(production only, A-02)"]:::future
+
+  subgraph API["NestJS API — stateless, N replicas (ADR-0001)"]
+    MW["Correlation-id middleware<br/>+ pino request logging"]
+    VAL["ValidationPipe<br/>+ problem+json filter"]
+    APPT["Appointments module<br/>booking · cancel · list · idempotency"]
+    DOM["Scheduling domain<br/>time policy · interval rules"]
+    REF["Reference-data module<br/>dealerships · service types · customers"]
+    AVAIL["Availability module<br/>(stretch)"]
+    HEALTH["Health module"]
+    OBS["Observability<br/>pino · prom-client · OTel SDK"]
+    PRISMA["PrismaService"]
+  end
+
+  PG[("PostgreSQL 17<br/>exclusion constraints")]
+  PROM["Prometheus"]
+  JAEGER["Jaeger"]
+  LOGS["stdout → log aggregator<br/>(production)"]:::future
+
+  WEB & SWAG & HTTP -->|HTTPS / JSON| MW
+  GW -.-> MW
+  MW --> VAL --> APPT & REF & AVAIL
+  APPT --> DOM
+  AVAIL --> DOM
+  APPT & REF & AVAIL & HEALTH --> PRISMA --> PG
+  OBS -->|OTLP/HTTP traces| JAEGER
+  PROM -->|scrape /metrics| OBS
+  OBS -.-> LOGS
+
+  classDef future stroke-dasharray: 5 5
+```
+
+Runtime topology in Docker Compose: `api`, `postgres`; `prometheus` and `jaeger` under the profile `observability`
+(+ `web` if built). Tracing is a stretch feature (ADR-0005 implementation note).
+
+## 2. Components
+
+| Component | Role |
+|---|---|
+| **Clients** | Swagger UI and `examples.http` are the required client harness; the React page is a thin optional demo (ADR-0004). All use the same public REST contract. |
+| **API gateway / IdP** *(future)* | TLS termination, OIDC authentication, per-dealership authorisation, rate limiting. Not implemented (A-02). |
+| **Correlation middleware** | Accepts or generates `X-Request-Id`, binds it to the logger and the response; adds trace ids. |
+| **ValidationPipe + exception filter** | Whitelists and validates DTOs (`400`); maps domain errors to RFC 9457 problem+json with stable `code` (spec FR-9). |
+| **Appointments module** | `AppointmentsController` (thin) → `BookingService` (orchestration, transaction, retry) → `AppointmentsRepository` (overlap queries, insert, cancel). Owns idempotency (ADR-0008). |
+| **Scheduling domain** | Pure TypeScript: half-open interval maths, time policy (past, horizon, 15-min alignment, opening hours in dealership time zone), error types. No framework imports; fully unit-tested. |
+| **Reference-data module** | Read-only endpoints for dealerships (with opening hours), service types and customers/vehicles (FR-8). |
+| **Availability module** *(stretch)* | Computes bookable start times for a day by reusing the domain rules and repository overlap queries (FR-11). |
+| **Health module** | Liveness and readiness (DB ping) for orchestrators (FR-10). |
+| **Observability** | Logger, metrics registry and `/metrics`, OTel SDK bootstrap (section 5). |
+| **PrismaService** | Single DB client, transactions, error mapping (ADR-0002). |
+| **PostgreSQL** | Source of truth and final guard against double-booking via exclusion constraints (ADR-0003). |
+| **Prometheus / Jaeger** | Local metrics and tracing back-ends; replaceable by any Prometheus/OTLP-compatible service. |
+
+## 3. Data flow
+
+### 3.1 Booking (`POST /api/v1/appointments`)
+1. Client sends ids + `startTime` (with offset) and optionally `Idempotency-Key`.
+2. Middleware assigns `requestId`; OTel opens the server span.
+3. DTO validation; malformed input stops here (`400`).
+4. `BookingService` checks the idempotency key (replay / `422` / continue).
+5. Loads dealership (+ opening hours, time zone), service type, customer, vehicle (`404`), checks ownership (`422`).
+6. Domain time policy computes `end = start + duration` and validates past / horizon / alignment / opening hours in local time (`422`).
+7. Checks the dealership has any qualified technician (`422`).
+8. Inside a transaction: vehicle overlap check, select free bays and free qualified technicians (ordered by `code`), insert the appointment with the first pair. The DB exclusion constraints reject any overlap a concurrent transaction created; on `23P01` the attempt is retried (section 8).
+9. Commit → `201` + `Location`; metrics `booking_requests_total{outcome}` and a structured outcome log are emitted.
+
+The evaluation order is defined once in spec FR-2.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor SA as Service Advisor
+  participant C as Client (Swagger / React)
+  participant CT as AppointmentsController
+  participant BS as BookingService
+  participant TP as TimePolicy (domain)
+  participant DB as PostgreSQL
+
+  SA->>C: dealership, service type, vehicle, start time
+  C->>CT: POST /api/v1/appointments (Idempotency-Key, X-Request-Id)
+  CT->>CT: validate DTO (400 on failure)
+  CT->>BS: book(command)
+  BS->>DB: find appointment by idempotency key
+  alt key exists with same request hash
+    BS-->>CT: stored appointment (replay)
+    CT-->>C: 201 + Idempotent-Replayed true
+  else new request
+    BS->>DB: load dealership, hours, service type, customer, vehicle
+    BS->>TP: validate time rules in dealership time zone
+    TP-->>BS: ok or 422 code
+    BS->>DB: any qualified technician at dealership?
+    loop attempt 1..MAX_ALLOCATION_ATTEMPTS
+      BS->>DB: BEGIN
+      BS->>DB: vehicle overlap? free bays? free qualified technicians?
+      alt nothing free
+        BS->>DB: ROLLBACK
+        BS-->>CT: 409 VEHICLE_ALREADY_BOOKED / NO_BAY_AVAILABLE / NO_QUALIFIED_TECHNICIAN_AVAILABLE
+      else candidates found
+        BS->>DB: INSERT appointment (first bay, first technician)
+        alt exclusion violation 23P01 (concurrent winner)
+          BS->>DB: ROLLBACK and retry
+        else inserted
+          BS->>DB: COMMIT
+          BS-->>CT: appointment
+        end
+      end
+    end
+    CT-->>C: 201 Created + Location
+  end
+```
+
+### 3.2 Other flows
+- **Cancel:** one conditional update `UPDATE … SET status = 'CANCELLED', cancelled_at = now WHERE id = $1 AND status = 'CONFIRMED' AND start_at > now` (`now` from the injected `Clock`). If no row changed, re-read by id to choose `404` / `409 already cancelled` / `422 already started`. Check and write are one atomic statement, so two concurrent cancels cannot both succeed (AC-21). The partial exclusion constraints immediately stop counting the row, so the slot is bookable again (AC-10, AC-20).
+- **Get / list:** simple reads; list is bounded to a 31-day window and served by the `(dealership_id, start_at)` index.
+- **Availability (stretch):** for each 15-min start on the local date that passes the time policy, the slot is available if at least one bay and one qualified technician are free, computed from one range query per resource type for the day.
+
+## 4. Technology choices
+
+| Concern | Choice | Why | ADR |
+|---|---|---|---|
+| Runtime / framework | Node.js 24 LTS, NestJS, TypeScript strict | Platform standard; modules + DI give clear seams and testability. | 0001 |
+| Database | PostgreSQL 17 | Given; `tstzrange` + GiST exclusion constraints solve double-booking declaratively. | 0003 |
+| ORM / migrations | Prisma (+ custom SQL in migrations) | Typed client, migrations, seed; SQL for features Prisma can't model. | 0002 |
+| Validation / API docs | class-validator, `@nestjs/swagger` | Nest-native; DTOs double as the OpenAPI contract. | 0004 |
+| Time | Luxon | Safe IANA time-zone/DST maths. | 0007 |
+| Logging | nestjs-pino | Fast structured JSON, request context. | 0005 |
+| Metrics | prom-client + Prometheus | De-facto standard, simple. | 0005 |
+| Tracing | OpenTelemetry SDK → Jaeger (OTLP) | Vendor-neutral, auto-instrumentation incl. Prisma. | 0005 |
+| Testing | Jest, Supertest, Testcontainers | Real Postgres for constraint/concurrency guarantees. | 0006 |
+| Packaging | Docker multi-stage, Docker Compose | One-command local run. | — |
+| CI | GitHub Actions | Lint, typecheck, unit, integration (Docker available on runners), migration drift check. | — |
+| Client | Swagger UI + `.http`; optional React + Vite | Effort on the backend, the layer in scope for this release. | 0004 |
+
+## 5. Observability strategy
+Goal: for any booking, answer *what happened, why, and how long it took* — and see trends (conflict rate, latency).
+
+**Logging** — JSON lines to stdout (pino). Every line has `level`, `time`, `requestId`, `traceId`, `spanId`, `context`.
+Each booking emits exactly one outcome log: `{ event: "booking.outcome", outcome, dealershipId, serviceTypeId, attempts, durationMs }`.
+Errors log `code` and (for 5xx) the stack; request bodies and customer details are not logged. `LOG_LEVEL` is configurable.
+
+**Metrics** (`/metrics`, Prometheus):
+| Metric | Type | Labels | Use |
+|---|---|---|---|
+| `http_server_request_duration_seconds` | histogram | method, route, status | RED: rate, errors, latency (p95 target, spec §7) |
+| `booking_requests_total` | counter | outcome (`confirmed` or error code) | Success rate; capacity pressure (`NO_BAY_AVAILABLE` vs `NO_QUALIFIED_TECHNICIAN_AVAILABLE`) |
+| `booking_allocation_retries_total` | counter | — | Contention signal |
+| `appointments_cancelled_total` | counter | — | Business trend |
+| Node default metrics | various | — | Event-loop lag, heap, GC |
+
+Suggested alerts (production): 5xx rate > 1 % for 5 min; booking p95 > 500 ms; sudden rise in `CONCURRENT_BOOKING_CONFLICT`; readiness failing.
+
+**Tracing** *(stretch)* — OTel SDK started before Nest; auto spans for HTTP, Nest handlers and Prisma queries; manual span
+`booking.allocate` (attributes: `attempt`, `outcome`, `bay.id`, `technician.id`). `traceparent` is propagated
+in and out, so a gateway or front end can join the trace. Exported via OTLP/HTTP to Jaeger locally.
+
+**Health** — `/health/live` (process) and `/health/ready` (DB) for container orchestration.
+
+Correlation: `requestId` appears in the response header, the problem+json body, and every log line; `traceId` links logs to Jaeger.
+
+## 6. How GenAI assisted the design phase
+> To be completed by the engineering team as the project progresses. Evidence lives in [ai-log.md](ai-log.md).
+
+- **Tooling & setup:** _e.g. Claude Code with a project `CLAUDE.md`, `context/` files, the `/feature` skill workflow, read-only `reviewer` subagent._
+- **Requirement analysis:** _how the AI surfaced ambiguities (spec §4) and which assumptions were corrected or rejected (e.g. ORM choice)._
+- **Design exploration:** _alternatives the AI proposed for double-booking prevention and how they were evaluated (ADR-0003)._
+- **Validation of AI output:** _how designs were challenged — e.g. concurrency reasoning checked against PostgreSQL semantics, verified by AC-11 tests._
+- **What I decided myself vs delegated:** _…_
+- **Lessons:** _…_
+
+---
+
+## 7. Data model
+
+```mermaid
+erDiagram
+  DEALERSHIP ||--o{ OPENING_HOURS : has
+  DEALERSHIP ||--o{ SERVICE_BAY : has
+  DEALERSHIP ||--o{ TECHNICIAN : employs
+  TECHNICIAN ||--o{ TECHNICIAN_QUALIFICATION : holds
+  SERVICE_TYPE ||--o{ TECHNICIAN_QUALIFICATION : "requires"
+  CUSTOMER ||--o{ VEHICLE : owns
+  DEALERSHIP ||--o{ APPOINTMENT : hosts
+  CUSTOMER ||--o{ APPOINTMENT : books
+  VEHICLE ||--o{ APPOINTMENT : "serviced in"
+  SERVICE_TYPE ||--o{ APPOINTMENT : "is for"
+  SERVICE_BAY ||--o{ APPOINTMENT : occupies
+  TECHNICIAN ||--o{ APPOINTMENT : "assigned to"
+
+  DEALERSHIP {
+    uuid id PK
+    text name
+    text time_zone "IANA, e.g. Europe/London"
+  }
+  OPENING_HOURS {
+    uuid id PK
+    uuid dealership_id FK
+    int weekday "ISO 1-7, unique per dealership"
+    time opens_at "local"
+    time closes_at "local, > opens_at"
+  }
+  SERVICE_BAY {
+    uuid id PK
+    uuid dealership_id FK
+    text code "unique per dealership"
+    text name
+  }
+  TECHNICIAN {
+    uuid id PK
+    uuid dealership_id FK
+    text code "unique per dealership"
+    text name
+  }
+  SERVICE_TYPE {
+    uuid id PK
+    text code UK
+    text name
+    int duration_minutes "> 0"
+  }
+  TECHNICIAN_QUALIFICATION {
+    uuid technician_id PK, FK
+    uuid service_type_id PK, FK
+  }
+  CUSTOMER {
+    uuid id PK
+    text name
+    text email UK
+  }
+  VEHICLE {
+    uuid id PK
+    uuid customer_id FK
+    text vin UK
+    text make
+    text model
+  }
+  APPOINTMENT {
+    uuid id PK
+    uuid dealership_id FK
+    uuid customer_id FK
+    uuid vehicle_id FK
+    uuid service_type_id FK
+    uuid service_bay_id FK
+    uuid technician_id FK
+    timestamptz start_at
+    timestamptz end_at
+    text status "CONFIRMED or CANCELLED"
+    text idempotency_key UK "nullable"
+    text request_hash "nullable"
+    timestamptz created_at
+    timestamptz cancelled_at "nullable"
+  }
+```
+
+Integrity rules beyond the diagram (SQL in migrations, ADR-0002):
+- `CHECK (end_at > start_at)`; `CHECK (duration_minutes > 0)`; `CHECK (closes_at > opens_at)`.
+- Exclusion constraints on bay, technician and vehicle over `tstzrange(start_at, end_at, '[)')` where `status = 'CONFIRMED'` (ADR-0003).
+- Composite FKs `(service_bay_id, dealership_id)` and `(technician_id, dealership_id)` → resources must belong to the appointment's dealership (AC-07) even if application code is wrong.
+- Index `(dealership_id, start_at)` for list queries.
+- `end_at` is stored (not derived) so the appointment keeps its duration if a service type's duration changes later.
+
+## 8. Concurrency strategy
+Decision and alternatives: ADR-0003. Summary:
+- **Invariant:** for each bay, technician and vehicle, `CONFIRMED` appointments never overlap.
+- **Enforcement:** PostgreSQL exclusion constraints — correct across any number of API replicas and any code path.
+- **Allocation:** optimistic — select free candidates, insert; if a concurrent transaction won (`23P01`), roll back and re-select, bounded by `BOOKING_MAX_ALLOCATION_ATTEMPTS`. A conflicting insert waits on the other transaction's lock, so the retry sees committed state.
+- **Idempotency races:** unique `idempotency_key`; the loser replays the winner's appointment (ADR-0008).
+- **Cancel races:** conditional `UPDATE … WHERE status = 'CONFIRMED'`; the row lock makes the second cancel see `CANCELLED`, update nothing and return `409` (section 3.2, AC-21).
+- **Proof:** AC-11 / AC-17 / AC-21 integration tests fire concurrent requests at a real Postgres and assert exactly-N successes plus a DB-level no-overlap query.
+
+## 9. API surface
+Endpoints, error catalogue and evaluation order: spec FR-1 – FR-11. Contract: OpenAPI generated from code at
+`/docs` (JSON at `/docs-json`). Executable examples: [api/examples.http](api/examples.http).
+Versioning via URL prefix `/api/v1`; errors as RFC 9457 problem+json.
+
+## 10. Quality attributes
+| Attribute | How |
+|---|---|
+| Scalability | Stateless API behind a load balancer; DB-enforced invariant means no sticky sessions or distributed locks. Next steps at scale: section 11.1. |
+| Performance | Few round-trips per booking (≈5 queries in one transaction); GiST indexes from exclusion constraints serve overlap queries; bounded list window. |
+| Reliability | Single ACID transaction; bounded retry; idempotent create; readiness probe; graceful shutdown; migrations applied before start. |
+| Maintainability | Modular monolith, pure domain layer, strict TS, ADRs, AC-named tests, CI gate. |
+| Observability | Section 5. |
+| Security | Validation whitelist, parameterised SQL, secrets via env, CORS allow-list; auth at gateway in production (A-02). |
+
+Assumptions: spec §4. Out of scope: spec §9.
+
+## 11. Evolution and risks
+
+One place for what the design already prepares for and what could go wrong. Rows link to the document that owns
+the detail; sections 11.2 and the triggers in 11.1 are owned here.
+
+### 11.1 Design for change
+
+| When… (trigger, how we notice) | Planned response | Already prepared by | Source |
+| --- | --- | --- | --- |
+| Booking traffic grows; more replicas needed | Add replicas; no code change | Stateless API; invariant enforced by the database | ADR-0001, ADR-0003 |
+| Read latency above the spec §7 targets (`http_server_request_duration_seconds`) | In order: query/index tuning → PgBouncer → read replica for list/availability → cache reference data (11.2) | GiST and `(dealership_id, start_at)` indexes; `/metrics` | Sections 5, 7 |
+| `appointment` table grows very large | Partition by dealership or by month | Every query is scoped by `dealership_id` and a time range | Section 7 |
+| Production authentication | OIDC at an API gateway; per-dealership authorisation | Every booking and list call carries `dealershipId` | A-02, section 1 |
+| Customer portal or DMS integration | Same API; clients retry safely after timeouts | `Idempotency-Key`, stable error `code`s, `/api/v1` prefix | ADR-0008, FR-9 |
+| Buffer time between appointments | Widen the stored range by the buffer | Half-open `tstzrange` built in one place | A-14, ADR-0003 |
+| Specialised bays (EV, lift, alignment) | `bay_type` on bay and service type; filter in allocation | Allocation is one repository query | A-08, spec §9 |
+| Technician shifts, leave, holidays | Per-technician availability table joined in allocation | Opening hours already modelled per weekday | A-12, spec §9 |
+| Rescheduling endpoint | Cancel + rebook in one transaction | Partial constraints free a cancelled slot immediately | A-17, AC-10 |
+
+### 11.2 No application cache in this release
+
+- **Why not:** the booking check must read live occupancy inside its transaction (requirement "Real-Time Availability
+  Check"); PostgreSQL with GiST indexes meets the spec §7 targets; a cache adds invalidation on every booking and
+  cancel and a second source of truth across replicas.
+- **Never cached:** occupancy data, `POST /appointments`, cancel.
+- **When to reconsider:** p95 above target for a sustained period **and** profiling shows repeated reference-data
+  queries; or database load dominated by reads while writes stay low; or a high-volume read client appears (public
+  availability page). Apply the 11.1 order first.
+- **What to cache first:** reference data (dealerships, opening hours, service types, qualifications) in memory with a
+  short TTL (30–60 s) or HTTP `Cache-Control` / `ETag`; then availability per (dealership, date) with invalidation on
+  booking and cancel, labelled advisory — `POST` stays the authority.
+
+### 11.3 Known risks and mitigations
+
+| Risk | Impact | Mitigation | Source |
+| --- | --- | --- | --- |
+| Prisma hides SQLSTATE `23P01` or the constraint name | Retry and error mapping cannot work | Spike feature `constraint-error-mapping` before any booking logic | ADR-0002 |
+| Extreme contention on one slot | Retries exhausted → `409 CONCURRENT_BOOKING_CONFLICT` | Bounded retry; metric `booking_allocation_retries_total`; client may retry | ADR-0003 |
+| DST and time-zone bugs | Valid slots rejected or invalid ones accepted | UTC storage, Luxon in dealership zone, DST unit tests | ADR-0007 |
+| Clock skew between replicas | "In the past" / "already started" decided slightly differently per replica | Injected `Clock`; NTP on hosts; skew of a few seconds only matters for requests within seconds of a slot's start, an accepted edge | ADR-0007 |
+| Schema drift from hand-written SQL | An environment runs without the exclusion constraints | CI drift check; `migrate deploy` before the app starts; constraint integration tests | ADR-0002 |
+| First-release time box | Observability extras or stretch features unfinished | Core features first; tracing, availability and demo page are stretch | ADR-0005 note, roadmap |

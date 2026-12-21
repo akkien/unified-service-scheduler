@@ -1,0 +1,291 @@
+### Unified Service Scheduler — example requests
+# Works with VS Code REST Client and JetBrains HTTP Client.
+# Prerequisites: `docker compose up` (API on :3000) with the deterministic seed (feature `seed-data`).
+# IDs below MUST match api/prisma/seed.ts (context/features/seed-data-spec.md). Scenarios map to AC ids in docs/spec.md.
+# Dates: @day must be a Monday in the future and within 90 days (A-15). Update it before a demo.
+# Run the scenarios top to bottom on a freshly seeded DB — later ones depend on earlier bookings.
+# Full contract: http://localhost:3000/docs (OpenAPI generated from code, feature `api-docs-harness`).
+
+@baseUrl = http://localhost:3000
+@api = {{baseUrl}}/api/v1
+@day = 2027-01-11
+
+# Seed IDs
+@dealershipNorthside = 10000000-0000-4000-8000-000000000001
+@dealershipRiverside = 10000000-0000-4000-8000-000000000002
+@svcOil = 20000000-0000-4000-8000-000000000001
+@svcBrake = 20000000-0000-4000-8000-000000000002
+@svcTyre = 20000000-0000-4000-8000-000000000003
+@svcEvBattery = 20000000-0000-4000-8000-000000000004
+@customer1 = 30000000-0000-4000-8000-000000000001
+@customer2 = 30000000-0000-4000-8000-000000000002
+@vehicle1 = 40000000-0000-4000-8000-000000000001
+@vehicle2 = 40000000-0000-4000-8000-000000000002
+@vehicle3 = 40000000-0000-4000-8000-000000000003
+@vehicle4 = 40000000-0000-4000-8000-000000000004
+
+########################################################################
+### 0. Reference data (AC-22)
+GET {{api}}/dealerships
+
+###
+GET {{api}}/service-types
+
+###
+GET {{api}}/customers
+
+########################################################################
+### 1. Successful booking (AC-01) — Northside, oil service, Mon 09:00 London
+# @name bookOk
+POST {{api}}/appointments
+Content-Type: application/json
+Idempotency-Key: demo-ok-001
+X-Request-Id: demo-req-001
+
+{
+  "dealershipId": "{{dealershipNorthside}}",
+  "serviceTypeId": "{{svcOil}}",
+  "customerId": "{{customer1}}",
+  "vehicleId": "{{vehicle1}}",
+  "startTime": "{{day}}T09:00:00+00:00"
+}
+# Expect 201, status CONFIRMED, BAY-01 + TECH-01, endTime 10:00Z, Location header.
+
+### 1b. Same request + same Idempotency-Key → replay (AC-17)
+POST {{api}}/appointments
+Content-Type: application/json
+Idempotency-Key: demo-ok-001
+
+{
+  "dealershipId": "{{dealershipNorthside}}",
+  "serviceTypeId": "{{svcOil}}",
+  "customerId": "{{customer1}}",
+  "vehicleId": "{{vehicle1}}",
+  "startTime": "{{day}}T09:00:00+00:00"
+}
+# Expect 201, same id as bookOk, header Idempotent-Replayed: true.
+
+### 1c. Get it back (AC-18)
+GET {{api}}/appointments/{{bookOk.response.body.id}}
+
+########################################################################
+### 2. No bay available (AC-05)
+# 2a. Fill BAY-02 at the same time (gets TECH-02)
+POST {{api}}/appointments
+Content-Type: application/json
+
+{
+  "dealershipId": "{{dealershipNorthside}}",
+  "serviceTypeId": "{{svcOil}}",
+  "customerId": "{{customer1}}",
+  "vehicleId": "{{vehicle2}}",
+  "startTime": "{{day}}T09:00:00+00:00"
+}
+# Expect 201 (BAY-02, TECH-02).
+
+### 2b. Third request at 09:00 → both bays busy
+POST {{api}}/appointments
+Content-Type: application/json
+
+{
+  "dealershipId": "{{dealershipNorthside}}",
+  "serviceTypeId": "{{svcOil}}",
+  "customerId": "{{customer2}}",
+  "vehicleId": "{{vehicle3}}",
+  "startTime": "{{day}}T09:00:00+00:00"
+}
+# Expect 409, code NO_BAY_AVAILABLE.
+
+########################################################################
+### 3. No qualified technician available (AC-06)
+# 3a. Brake inspection 11:00–12:30 takes TECH-01 (only brake-qualified tech at Northside)
+POST {{api}}/appointments
+Content-Type: application/json
+
+{
+  "dealershipId": "{{dealershipNorthside}}",
+  "serviceTypeId": "{{svcBrake}}",
+  "customerId": "{{customer2}}",
+  "vehicleId": "{{vehicle3}}",
+  "startTime": "{{day}}T11:00:00+00:00"
+}
+# Expect 201 (BAY-01, TECH-01).
+
+### 3b. Another brake inspection at 11:30 → BAY-02 free, but TECH-02 is not qualified
+POST {{api}}/appointments
+Content-Type: application/json
+
+{
+  "dealershipId": "{{dealershipNorthside}}",
+  "serviceTypeId": "{{svcBrake}}",
+  "customerId": "{{customer2}}",
+  "vehicleId": "{{vehicle4}}",
+  "startTime": "{{day}}T11:30:00+00:00"
+}
+# Expect 409, code NO_QUALIFIED_TECHNICIAN_AVAILABLE.
+
+### 3c. Service no technician at the dealership is qualified for (AC-08)
+POST {{api}}/appointments
+Content-Type: application/json
+
+{
+  "dealershipId": "{{dealershipNorthside}}",
+  "serviceTypeId": "{{svcEvBattery}}",
+  "customerId": "{{customer2}}",
+  "vehicleId": "{{vehicle4}}",
+  "startTime": "{{day}}T14:00:00+00:00"
+}
+# Expect 422, code SERVICE_NOT_SUPPORTED_AT_DEALERSHIP.
+
+########################################################################
+### 4. Invalid input
+# 4a. Validation (AC-14): bad UUID, missing serviceTypeId, unknown property
+POST {{api}}/appointments
+Content-Type: application/json
+
+{
+  "dealershipId": "not-a-uuid",
+  "customerId": "{{customer1}}",
+  "vehicleId": "{{vehicle1}}",
+  "startTime": "{{day}}T09:00:00+00:00",
+  "technicianId": "x"
+}
+# Expect 400 VALIDATION_ERROR with errors[] for dealershipId, serviceTypeId, technicianId.
+
+### 4b. startTime without offset (AC-13)
+POST {{api}}/appointments
+Content-Type: application/json
+
+{
+  "dealershipId": "{{dealershipNorthside}}",
+  "serviceTypeId": "{{svcOil}}",
+  "customerId": "{{customer1}}",
+  "vehicleId": "{{vehicle1}}",
+  "startTime": "{{day}}T15:00:00"
+}
+# Expect 400 VALIDATION_ERROR.
+
+### 4c. Not aligned to 15 minutes (AC-13)
+POST {{api}}/appointments
+Content-Type: application/json
+
+{
+  "dealershipId": "{{dealershipNorthside}}",
+  "serviceTypeId": "{{svcOil}}",
+  "customerId": "{{customer1}}",
+  "vehicleId": "{{vehicle1}}",
+  "startTime": "{{day}}T15:10:00+00:00"
+}
+# Expect 422 START_TIME_NOT_ALIGNED.
+
+### 4d. Ends after closing time 18:00 (AC-12)
+POST {{api}}/appointments
+Content-Type: application/json
+
+{
+  "dealershipId": "{{dealershipNorthside}}",
+  "serviceTypeId": "{{svcOil}}",
+  "customerId": "{{customer1}}",
+  "vehicleId": "{{vehicle1}}",
+  "startTime": "{{day}}T17:30:00+00:00"
+}
+# Expect 422 OUTSIDE_OPENING_HOURS.
+
+### 4e. In the past (AC-13)
+POST {{api}}/appointments
+Content-Type: application/json
+
+{
+  "dealershipId": "{{dealershipNorthside}}",
+  "serviceTypeId": "{{svcOil}}",
+  "customerId": "{{customer1}}",
+  "vehicleId": "{{vehicle1}}",
+  "startTime": "2020-01-06T09:00:00+00:00"
+}
+# Expect 422 START_TIME_IN_PAST.
+
+### 4f. Vehicle not owned by customer (AC-16)
+POST {{api}}/appointments
+Content-Type: application/json
+
+{
+  "dealershipId": "{{dealershipNorthside}}",
+  "serviceTypeId": "{{svcOil}}",
+  "customerId": "{{customer1}}",
+  "vehicleId": "{{vehicle3}}",
+  "startTime": "{{day}}T15:00:00+00:00"
+}
+# Expect 422 VEHICLE_NOT_OWNED_BY_CUSTOMER.
+
+### 4g. Unknown dealership (AC-15)
+POST {{api}}/appointments
+Content-Type: application/json
+
+{
+  "dealershipId": "10000000-0000-4000-8000-0000000000ff",
+  "serviceTypeId": "{{svcOil}}",
+  "customerId": "{{customer1}}",
+  "vehicleId": "{{vehicle1}}",
+  "startTime": "{{day}}T15:00:00+00:00"
+}
+# Expect 404 DEALERSHIP_NOT_FOUND.
+
+########################################################################
+### 5. Two requests for the same slot (AC-11)
+# Riverside has one bay and one technician. Send 5a and 5b at the same time:
+# exactly one gets 201, the other 409 (NO_BAY_AVAILABLE or CONCURRENT_BOOKING_CONFLICT).
+# An .http file sends requests sequentially, so it only shows the end state. For a real parallel run:
+#   scripts/concurrent-booking.sh   (feature `api-docs-harness`; curl + xargs -P)
+# The authoritative proof is the automated concurrency test (feature `booking-concurrency`).
+POST {{api}}/appointments
+Content-Type: application/json
+
+{
+  "dealershipId": "{{dealershipRiverside}}",
+  "serviceTypeId": "{{svcTyre}}",
+  "customerId": "{{customer1}}",
+  "vehicleId": "{{vehicle2}}",
+  "startTime": "{{day}}T13:00:00+00:00"
+}
+
+### 5b.
+POST {{api}}/appointments
+Content-Type: application/json
+
+{
+  "dealershipId": "{{dealershipRiverside}}",
+  "serviceTypeId": "{{svcTyre}}",
+  "customerId": "{{customer2}}",
+  "vehicleId": "{{vehicle4}}",
+  "startTime": "{{day}}T13:00:00+00:00"
+}
+
+########################################################################
+### 6. List and cancel
+# 6a. List a day at Northside (AC-19)
+GET {{api}}/appointments?dealershipId={{dealershipNorthside}}&from={{day}}T00:00:00Z&to={{day}}T23:59:59Z&status=CONFIRMED
+
+### 6b. Cancel the first booking (AC-20)
+POST {{api}}/appointments/{{bookOk.response.body.id}}/cancel
+
+### 6c. Cancel again → 409 APPOINTMENT_ALREADY_CANCELLED (AC-21)
+POST {{api}}/appointments/{{bookOk.response.body.id}}/cancel
+
+### 6d. Slot freed: book vehicle 3 at 09:00 again → 201 (AC-10)
+POST {{api}}/appointments
+Content-Type: application/json
+
+{
+  "dealershipId": "{{dealershipNorthside}}",
+  "serviceTypeId": "{{svcOil}}",
+  "customerId": "{{customer2}}",
+  "vehicleId": "{{vehicle3}}",
+  "startTime": "{{day}}T09:00:00+00:00"
+}
+
+########################################################################
+### 7. Operations (AC-23 – AC-25)
+GET {{baseUrl}}/health/ready
+
+###
+GET {{baseUrl}}/metrics

@@ -1,0 +1,41 @@
+# Unified Service Scheduler
+
+Keyloop Ownership domain — dealership service scheduling. A NestJS REST API that books a dealership service
+appointment only when a ServiceBay **and** a qualified Technician are free for the whole service duration, using
+PostgreSQL exclusion constraints as the final guard against double-booking.
+
+## Context Files
+
+Read the following to get the full context of the project:
+
+- @context/project-overview.md
+- @context/coding-standards.md
+- @context/ai-interaction.md
+- @context/current-feature.md
+
+Source of truth for behaviour: `docs/spec.md` (AC-xx). Architecture decisions: `docs/adr/`.
+Architecture: `docs/system-design.md`. Reference table: `context/project-overview.md` → Reference Documents.
+
+## Commands
+
+> Created by the `api-scaffold` and `containerization` features; until then these scripts do not exist. Keep this block accurate.
+
+- **Full stack**: `docker compose up --build` (api + postgres); add `--profile observability` for prometheus + jaeger once added
+- **Infra only**: `docker compose up -d postgres`
+- **Install**: `cd api && yarn install --immutable`
+- **Migrate**: `yarn db:migrate` (prisma migrate dev)
+- **Seed**: `yarn db:seed` (deterministic IDs used by `docs/api/examples.http`)
+- **Dev server**: `yarn start:dev` (runs on `http://localhost:3000`)
+- **Unit tests**: `yarn test`
+- **Integration / e2e tests**: `yarn test:int` (needs Docker for Testcontainers)
+- **Single test file**: `yarn jest src/modules/appointments/domain/time-policy.spec.ts`
+- **Lint / typecheck**: `yarn lint` / `yarn typecheck`
+- **Build**: `yarn build`
+
+## Workflow
+
+- `/feature load <name>` → `start` → `test` → `review` → `explain` (optional) → `complete` — see `.claude/skills/feature/`
+- Subagents: `reviewer` (read-only review, used by `/feature review`), `refactor-scanner` (duplicate-code scan of one folder)
+- Skills: `/cleanup check|run`, `/research <prompt-name>`
+
+**IMPORTANT:** Do not add Claude to any commit messages

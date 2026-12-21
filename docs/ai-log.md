@@ -1,0 +1,113 @@
+# AI Collaboration Log
+
+Evidence for the README "AI Collaboration Narrative" and system-design §6. Newest entry first.
+Record: pivotal prompts, AI mistakes (what / how detected / fix), debugging (symptom / root cause / fix), proposals rejected or
+changed (and why), verification done. Inside a feature, items are collected in `AI log:` of `context/current-feature.md`
+and copied here by `/feature complete`; decisions outside a feature are written here directly.
+
+<!-- Template — copy below this comment
+## YYYY-MM-DD — <topic / feature>
+**Tool / mode:** <e.g. Claude Code, plan-then-implement>
+**Key prompts:** <short paraphrase or quote of the prompts that shaped the outcome>
+**AI mistakes:**
+- What: … | Detected by: <test / review / reading docs / reviewer subagent> | Fix: …
+**Debugging:**
+- Symptom: … | Root cause: … | How found: <logs / failing test / trace / AI hypothesis checked> | Fix: …
+**Rejected or changed proposals:**
+- Proposal: … | Decision: … | Reason: …
+**Verification performed:** <tests run, manual checks, docs consulted>
+-->
+
+## 2026-12-21 — Package manager: npm → Yarn 4
+
+**Tool / mode:** Claude Code (VS Code), repo-wide review-and-replace.
+
+**Key prompts:** "Use yarn as the package manager; review and fix everything."
+
+**Rejected or changed proposals:**
+
+- Proposal (bootstrap): npm. | Decision: **Yarn 4 via Corepack**, `nodeLinker: node-modules`. | Reason: engineering
+  lead's choice. Plug'n'Play not used because NestJS CLI, Prisma and Jest expect `node_modules`. Not an ADR decision
+  (no ADR covered the package manager); recorded in `context/coding-standards.md` → Package Manager.
+
+**Verification performed:** grep for `npm` / `npx` across docs, `context/`, `.claude/` (incl. permission rules) and
+`.gitignore`; only intentional mentions remain (`npm-debug.log*`, the "never npm / npx" rule).
+
+## 2026-12-21 — Design review: concurrency, caching, observability scope
+
+**Tool / mode:** Claude Code (VS Code), question-driven design review before the first feature.
+
+**Key prompts:**
+
+- "Where is concurrency handled in this project, and how?" — made the AI re-walk every write path.
+- "Do we need a cache?" and "What does *real-time availability check* actually require?" — checked against the
+  original product requirements text instead of the AI's paraphrase.
+- "Is Prometheus / Jaeger worth the effort?" — scope versus time trade-off.
+
+**AI mistakes:**
+
+- What: bootstrap design described cancel as read-then-write (load → check status → `UPDATE`), so two concurrent cancels could both return `200` and overwrite `cancelledAt` (violates AC-21). | Detected by: engineer asking where concurrency is handled; AI re-walked every write path. | Fix: single conditional `UPDATE … WHERE status = 'CONFIRMED' AND start_at > now`, concurrent case added to AC-21 / FR-6, system-design §3.2 and §8, `appointment-cancellation` spec.
+- What: AI said real-time availability rules out caching in general; on re-reading the requirement, it only rules out
+  caching occupancy data (reference data may be cached). | Detected by: engineer asking what the requirement means. |
+  Fix: answer corrected; no doc change needed (no cache in this release).
+
+**Rejected or changed proposals:**
+
+- Proposal: application cache (in-memory / Redis). | Decision: not in this release. | Reason: booking must read live
+  state in its transaction; PostgreSQL with GiST indexes meets the spec §7 targets; a cache adds invalidation and a
+  second source of truth. Revisit only when metrics show read pressure.
+- Proposal: tracing as a core feature. | Decision: moved to stretch (roadmap #17); Prometheus and Jaeger containers
+  run under the Compose profile `observability`. | Reason: `/metrics`, JSON logs and `requestId` cover AC-23 – AC-25
+  for little effort; tracing is the costliest and riskiest observability item. ADR-0005 decision unchanged.
+- Proposal: inline the `examples.http` scenarios into system-design §9. | Decision: rejected. | Reason: the `.http`
+  file is executable and changes often; the design doc links to it.
+- Accepted: AI evidence is logged as it happens (`AI log:` in current-feature Notes, copied by `/feature complete`),
+  with a Debugging field, so debugging work is not lost.
+
+**Verification performed:** requirement wording re-read from the source document; concurrency paths checked against
+PostgreSQL row-lock and exclusion-constraint semantics; cross-references re-checked after edits.
+
+## 2026-12-21 — Workflow restructure to the devstash feature workflow
+
+**Tool / mode:** Claude Code (VS Code), "map first, stop for approval, then edit" workflow.
+
+**Key prompts:**
+
+- Restructure docs and AI config to match a reference project (devstash): feature skill (`load/start/review/test/explain/complete`), `context/current-feature.md`, one spec per feature; merge duplicates, keep project-only content, list reference-only items as proposals, never change ADR decisions.
+- Feature spec format: devstash-style Overview / Requirements (one line + AC id) / Constraints (ADR id + one-line reminder); `docs/spec.md` and `docs/adr/` stay the source of truth.
+
+**AI mistakes:**
+
+- What: first draft of the `metrics` spec tagged the `booking.outcome` log line with AC-23 (AC-23 is correlation ids). | Detected by: self cross-check of AC meaning while writing specs. | Fix: referenced spec §7 Observability instead.
+
+**Rejected or changed proposals:**
+
+- Proposal: keep "present plan → wait for approval" inside `/feature start`. | Decision: rejected. | Reason: `/feature load` writes the plan into `context/current-feature.md`, which the engineer reads before `start`.
+- Proposal: rename the main branch to `main`. | Decision: rejected — keep `master`.
+- Proposal: move `git push` from deny to ask. | Decision: follow devstash (no explicit rule; `complete` pushes).
+- Proposal: keep the Claude `Co-Authored-By` trailer. | Decision: rejected — "Do not add Claude to any commit messages" (devstash).
+- Accepted: optional `## Notes` in feature specs; roadmap in `context/project-overview.md`; devstash `ai-interaction` / `coding-standards` rules; skills `cleanup`, `research`; agent `refactor-scanner`; project memory for agents. Dropped: devstash single-file skill variants.
+
+**Verification performed:** every AC / ADR id referenced in `context/` and `.claude/` checked against `docs/spec.md` and `docs/adr/`; all relative links resolved; `/feature` invoked without arguments.
+
+## 2026-12-20 — Bootstrap: requirements analysis and project docs
+
+**Tool / mode:** Claude Code (VS Code), two-step "ask before writing" workflow.
+
+**Key prompts:**
+
+- Role prompt: senior Keyloop engineer with Ownership-domain knowledge; read the *entire* requirements document (system design expectations, implementation scope, expected outputs, quality criteria), not just the core booking requirements.
+- Step 1 instruction: list every ambiguity with a proposed assumption + rationale, then **stop and wait** for confirmation.
+- Step 2: generate only documentation and configuration (no `api/` / `web/` code), with a fixed file structure, cross-references by AC id / ADR number, one source of truth per fact.
+
+**AI mistakes:** none identified yet — pending engineer review of the generated documents.
+
+**Rejected or changed proposals:**
+
+- Proposal: Drizzle ORM (better pass-through of PostgreSQL error codes for exclusion constraints). | Decision: **Prisma**. | Reason: engineering lead's choice for maturity/tooling. Consequence captured in ADR-0002: constraints added via custom SQL migrations, drift check in CI, spike (feature `constraint-error-mapping`) to verify `23P01` detection before building booking logic.
+- Proposal: cancellation and `Idempotency-Key` support as optional extras. | Decision: accepted, both in scope (spec A-17, A-19; ADR-0008).
+- Proposal: frontend = Swagger UI + `examples.http`, optional thin React page only after backend phases. | Decision: accepted (ADR-0004).
+- Proposal: defaults — 15-min alignment, 0 buffer, 90-day horizon, sample opening hours. | Decision: accepted (spec A-12 – A-15).
+- All other assumptions (staff users, no auth, seeded reference data, qualification as technician↔service-type mapping, interchangeable bays, auto-assignment by lowest code, UTC + dealership IANA zone, vehicle cannot be double-booked, DB exclusion constraints for concurrency): accepted as proposed.
+
+**Verification performed:** the engineering lead reviewed the 24-point assumption list item by item before any file was written; documents to be reviewed before first commit.

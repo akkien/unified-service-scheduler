@@ -81,8 +81,8 @@ Completed features are recorded in `context/feature-log.md`.
 | 14 | `idempotent-booking` | AC-17 | 0008 |
 | 15 | `booking-outcome-log` | AC-28 | 0005 |
 | 16 | `api-docs-harness` | — (supports all) | 0004 |
-| 17 | `metrics` *(stretch)* | AC-24 | 0005 |
-| 18 | `tracing` *(stretch)* | AC-23 | 0005 |
-| 19 | `availability-endpoint` *(stretch)* | AC-26 | 0007 |
-| 20 | `demo-web` *(stretch)* | AC-27 | 0004 |
+| 17 | `availability-endpoint` *(stretch)* | AC-26 | 0007 |
+| 18 | `demo-web` *(stretch)* | AC-27 | 0004 |
+| 19 | `metrics` *(stretch)* | AC-24 | 0005 |
+| 20 | `tracing` *(stretch)* | AC-23 | 0005 |
 | 21 | `release-readiness` | — | — |

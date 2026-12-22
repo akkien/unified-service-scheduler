@@ -18,6 +18,12 @@ and copied here by `/feature complete`; decisions outside a feature are written 
 **Verification performed:** <tests run, manual checks, docs consulted>
 -->
 
+## 2026-12-22 — Roadmap order: observability stretch features last
+
+**Key prompts:** "Can metrics and tracing go last, just before release-readiness?" — yes: roadmap now runs `api-docs-harness` (#16) →
+`availability-endpoint` (#17) → `demo-web` (#18) → `metrics` (#19) → `tracing` (#20) → `release-readiness` (#21). No AC or ADR decision
+changed; the ADR-0005 implementation notes now name the features instead of roadmap numbers, so they do not go stale on reordering.
+
 ## 2026-12-22 — Feature `booking-outcome-log` (split from `metrics`)
 
 **Tool / mode:** Claude Code (VS Code), `/feature load metrics` → scope change → load + start in one step → `complete` (no reviewer run).

@@ -10,7 +10,9 @@ Expose `POST /api/v1/appointments` with a validated DTO and prove every booking 
 - Missing field, bad UUID, unparsable date, unknown property → `400 VALIDATION_ERROR` with `errors[]` (AC-14)
 - Valid request → `201`, body per FR-1, `Location` header (AC-01)
 - HTTP-level tests for qualification, overlap, boundaries, no bay, no technician, scope, unsupported service, vehicle double booking, cancelled rows (AC-02 – AC-10)
-- HTTP-level tests for opening hours and time rules (AC-12, AC-13)
+- HTTP-level tests for opening hours and time rules, incl. `START_TIME_TOO_SOON` (AC-12, AC-13)
+- `docs/api/examples.http`: add a `START_TIME_TOO_SOON` request with a start relative to now (e.g. VS Code REST Client
+  `{{$datetime iso8601 10 m}}`; check JetBrains HTTP Client support) and run the booking examples against the real endpoint (AC-13)
 - HTTP-level tests for unknown references and ownership (AC-15, AC-16)
 - Swagger annotations on the DTO and responses (FR-1)
 

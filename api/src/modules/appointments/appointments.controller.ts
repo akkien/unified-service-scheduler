@@ -8,12 +8,20 @@ import {
   Param,
   Post,
   Query,
+  Req,
   Res,
 } from '@nestjs/common';
-import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiCreatedResponse,
+  ApiHeader,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import { DateTime } from 'luxon';
 import { ERROR_CODES as E } from '../../common/errors/error-codes';
 import { type ListResponse, toListResponse } from '../../common/http/list-response';
+import { requestHash } from '../../common/http/request-hash';
 import { API_PREFIX } from '../../configure-app';
 import { ApiProblemResponses } from '../../docs/api-problem-responses';
 import { AppointmentQueryService } from './appointment-query.service';
@@ -24,7 +32,16 @@ import { AppointmentIdParams } from './dto/appointment-id.params';
 import { type AppointmentResponse, toAppointmentResponse } from './dto/appointment.response';
 import { AppointmentListDoc, AppointmentResponseDoc } from './dto/appointment.response.doc';
 import { CreateAppointmentDto } from './dto/create-appointment.dto';
+import {
+  IDEMPOTENCY_KEY_HEADER,
+  IDEMPOTENCY_KEY_MAX_LENGTH,
+  IDEMPOTENCY_KEY_PATTERN,
+  IdempotencyKey,
+} from './dto/idempotency-key';
 import { ListAppointmentsQuery } from './dto/list-appointments.query';
+
+/** Set on the `201` of a replayed request (spec FR-7). */
+const REPLAYED_HEADER = 'Idempotent-Replayed';
 
 /** Appointments over HTTP: booking (FR-1), reads (FR-4, FR-5) and cancel (FR-6). Thin: validate → one service call → map (ADR-0003). */
 @ApiTags('appointments')
@@ -44,10 +61,28 @@ export class AppointmentsController {
       'Assigns the lowest-code free bay and qualified technician for [start, start + duration). ' +
       'Checks run in the FR-2 order; the first failing one decides the error.',
   })
+  @ApiHeader({
+    name: IDEMPOTENCY_KEY_HEADER,
+    required: false,
+    description:
+      'Makes a retry safe (FR-7): the same key with the same body (same field order and values) replays the first result; ' +
+      'with another body → 422 IDEMPOTENCY_KEY_REUSED. 1–128 printable ASCII characters without spaces.',
+    schema: {
+      type: 'string',
+      minLength: 1,
+      maxLength: IDEMPOTENCY_KEY_MAX_LENGTH,
+      pattern: IDEMPOTENCY_KEY_PATTERN,
+    },
+  })
   @ApiCreatedResponse({
     type: AppointmentResponseDoc,
     headers: {
-      Location: { description: 'URL of the new appointment', schema: { type: 'string' } },
+      Location: { description: 'URL of the appointment', schema: { type: 'string' } },
+      [REPLAYED_HEADER]: {
+        description:
+          '`true` when this is the replay of an earlier request with the same Idempotency-Key',
+        schema: { type: 'string', enum: ['true'] },
+      },
     },
   })
   @ApiProblemResponses(
@@ -80,16 +115,22 @@ export class AppointmentsController {
         E.START_TIME_NOT_ALIGNED,
         E.OUTSIDE_OPENING_HOURS,
         E.SERVICE_NOT_SUPPORTED_AT_DEALERSHIP,
+        E.IDEMPOTENCY_KEY_REUSED,
       ],
     },
   )
   async create(
     @Body() body: CreateAppointmentDto,
+    @IdempotencyKey() key: string | undefined,
+    @Req() request: { body: unknown },
     @Res({ passthrough: true }) response: ServerResponse,
   ): Promise<AppointmentResponse> {
-    const booked = await this.booking.book(toCommand(body));
-    response.setHeader('Location', `/${API_PREFIX}/appointments/${booked.id}`);
-    return toAppointmentResponse(booked);
+    // The hash is of the body as received (field order kept), not of the DTO instance (FR-7, decision 2).
+    const idempotency = key === undefined ? undefined : { key, hash: requestHash(request.body) };
+    const { appointment, replayed } = await this.booking.book(toCommand(body, idempotency));
+    response.setHeader('Location', `/${API_PREFIX}/appointments/${appointment.id}`);
+    if (replayed) response.setHeader(REPLAYED_HEADER, 'true');
+    return toAppointmentResponse(appointment);
   }
 
   @Get()
@@ -141,8 +182,12 @@ export class AppointmentsController {
 }
 
 /** Conversion only: `@IsOffsetDateTime` has already validated `startTime` (ADR-0007). */
-function toCommand(body: CreateAppointmentDto): BookAppointmentCommand {
+function toCommand(
+  body: CreateAppointmentDto,
+  idempotency: BookAppointmentCommand['idempotency'],
+): BookAppointmentCommand {
   return {
+    idempotency,
     dealershipId: body.dealershipId,
     serviceTypeId: body.serviceTypeId,
     customerId: body.customerId,

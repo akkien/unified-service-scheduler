@@ -28,6 +28,20 @@ export interface NewAppointment {
   readonly serviceBayId: string;
   readonly technicianId: string;
   readonly interval: Interval;
+  /** Stored with the row in the same transaction (ADR-0008); absent when the request had no `Idempotency-Key`. */
+  readonly idempotency?: IdempotencyRecord;
+}
+
+/** An `Idempotency-Key` and the SHA-256 of the request body it was first used with (spec FR-7). */
+export interface IdempotencyRecord {
+  readonly key: string;
+  readonly hash: string;
+}
+
+/** The appointment created with an idempotency key, and the body hash stored with it (ADR-0008). */
+export interface StoredIdempotentAppointment {
+  readonly requestHash: string | null;
+  readonly appointment: AppointmentView;
 }
 
 const RESOURCE = { id: true, code: true, name: true } as const;
@@ -263,7 +277,21 @@ export class AppointmentsRepository {
         technicianId: appointment.technicianId,
         startAt: appointment.interval.start,
         endAt: appointment.interval.end,
+        idempotencyKey: appointment.idempotency?.key ?? null,
+        requestHash: appointment.idempotency?.hash ?? null,
       },
     });
+  }
+
+  /** FR-7: the appointment created with this key, if any. `db`: a transaction client, or the app client by default. */
+  async findByIdempotencyKey(
+    key: string,
+    db: Db = this.prisma,
+  ): Promise<StoredIdempotentAppointment | null> {
+    const row = await db.appointment.findUnique({
+      where: { idempotencyKey: key },
+      include: VIEW_INCLUDE,
+    });
+    return row === null ? null : { requestHash: row.requestHash, appointment: toView(row) };
   }
 }

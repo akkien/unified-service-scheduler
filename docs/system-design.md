@@ -99,11 +99,11 @@ Runtime topology in Docker Compose: `api`, `postgres`; `prometheus` and `jaeger`
 1. Client sends ids + `startTime` (with offset) and optionally `Idempotency-Key`.
 2. Middleware assigns `requestId`; OTel opens the server span.
 3. DTO validation; malformed input stops here (`400`).
-4. `BookingService` checks the idempotency key (replay / `422` / continue).
+4. `BookingService` checks the idempotency key (replay / `422` / continue); the hash is of the body as received (spec FR-7).
 5. Loads dealership (+ opening hours, time zone), service type, customer, vehicle (`404`), checks ownership (`422`).
 6. Domain time policy computes `end = start + duration` and validates past / lead time / horizon / alignment / opening hours in local time (`422`).
 7. Checks the dealership has any qualified technician (`422`).
-8. Inside a transaction: take the dealership and vehicle advisory locks (ADR-0009), then the vehicle overlap check, select free bays and free qualified technicians (ordered by `code`), insert the appointment with the first pair. The DB exclusion constraints remain the final guard; on `23P01` the attempt is retried (section 8).
+8. Inside a transaction: take the dealership and vehicle advisory locks (ADR-0009), look the idempotency key up again (a concurrent twin with the same key holds the same locks, so it has committed by now and is replayed instead of failing the vehicle check), then the vehicle overlap check, select free bays and free qualified technicians (ordered by `code`), insert the appointment with the first pair. The DB exclusion constraints remain the final guard; on `23P01` the attempt is retried (section 8).
 9. Commit → `201` + `Location`; metrics `booking_requests_total{outcome}` and a structured outcome log are emitted.
 
 The evaluation order is defined once in spec FR-2.
@@ -123,7 +123,9 @@ sequenceDiagram
   CT->>CT: validate DTO (400 on failure)
   CT->>BS: book(command)
   BS->>DB: find appointment by idempotency key
-  alt key exists with same request hash
+  alt key exists with a different request hash
+    BS-->>CT: 422 IDEMPOTENCY_KEY_REUSED
+  else key exists with same request hash
     BS-->>CT: stored appointment (replay)
     CT-->>C: 201 + Idempotent-Replayed true
   else new request
@@ -138,6 +140,7 @@ sequenceDiagram
         BS->>DB: ROLLBACK
         BS-->>CT: 409 CONCURRENT_BOOKING_CONFLICT
       end
+      BS->>DB: idempotency key again (a twin committed meanwhile → replay / 422)
       BS->>DB: vehicle overlap? free bays? free qualified technicians?
       alt nothing free
         BS->>DB: ROLLBACK
@@ -310,7 +313,7 @@ Decision and alternatives: ADR-0003, amended by ADR-0009. Summary:
 - **Enforcement:** PostgreSQL exclusion constraints — correct across any number of API replicas and any code path.
 - **Serialisation:** each attempt first takes transaction-scoped advisory locks on the dealership, then on the vehicle (fixed order, separate key spaces, transaction-local `lock_timeout` 4 s → `409 CONCURRENT_BOOKING_CONFLICT`; ADR-0009). Bookings competing for the same bays, technicians or vehicle run one at a time, so concurrent inserts cannot deadlock on the exclusion constraints (found by the AC-11 test: `40P01` after 1 s, then pool timeouts and `500`s).
 - **Allocation:** select free candidates, insert; if the database still reports a conflict (`23P01`, e.g. a write that bypassed the service), roll back and re-select, bounded by `BOOKING_MAX_ALLOCATION_ATTEMPTS`. Conflicts are recognised by `mapPrismaError()` from structured fields; the conflicting resource is derived from the re-selection (ADR-0002 / ADR-0003 notes).
-- **Idempotency races:** unique `idempotency_key`; the loser replays the winner's appointment (ADR-0008).
+- **Idempotency races:** same key and body → same advisory locks (ADR-0009), so the later request finds the key inside its transaction and replays; same key with another body at another dealership / vehicle → the unique `idempotency_key` rejects the loser's insert, which re-reads and gets `422` (ADR-0008).
 - **Cancel races:** conditional `UPDATE … WHERE status = 'CONFIRMED'`; the row lock makes the second cancel see `CANCELLED`, update nothing and return `409` (section 3.2, AC-21).
 - **Proof:** AC-11 / AC-17 / AC-21 integration tests fire concurrent requests at a real Postgres and assert exactly-N successes plus a DB-level no-overlap query.
 

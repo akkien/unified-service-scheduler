@@ -13,7 +13,8 @@ Support an optional `Idempotency-Key` header on `POST /appointments` so clients 
 
 ## Constraints
 
-- ADR-0008: key + SHA-256 of canonical body stored on the appointment row in the same transaction; UNIQUE constraint resolves races
+- ADR-0008: key + SHA-256 of the body as received (spec FR-7: field order and values count, whitespace does not) stored on the appointment row in
+  the same transaction; UNIQUE constraint resolves races
 
 ## Notes
 

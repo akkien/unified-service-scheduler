@@ -7,6 +7,7 @@ import {
   AppointmentNotFoundError,
   ConcurrentBookingConflictError,
   CustomerNotFoundError,
+  IdempotencyKeyReusedError,
   DealershipNotFoundError,
   NoBayAvailableError,
   NoQualifiedTechnicianAvailableError,
@@ -42,6 +43,7 @@ describe('appointment errors', () => {
     ['StartTimeTooFarError', new StartTimeTooFarError(90), 'START_TIME_TOO_FAR'],
     ['StartTimeNotAlignedError', new StartTimeNotAlignedError(15), 'START_TIME_NOT_ALIGNED'],
     ['OutsideOpeningHoursError', new OutsideOpeningHoursError(), 'OUTSIDE_OPENING_HOURS'],
+    ['IdempotencyKeyReusedError', new IdempotencyKeyReusedError(), 'IDEMPOTENCY_KEY_REUSED'],
   ])('FR-9 %s has the spec code and status 422', (name, error, code) => {
     expect(error.name).toBe(name);
     expect(error.code).toBe(code);

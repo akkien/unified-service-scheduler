@@ -1,3 +1,3 @@
 - [Confirmed decisions](project_confirmed_decisions.md) — status text+CHECK, drift check, Prisma 7.10.1, lazy connect, neutral ConstraintViolation / no 23P01 name, lead-time rule, 24h horizon; don't re-flag
-- [Accepted booking decisions](project_accepted_booking_decisions.md) — booking-allocation, booking-endpoint, booking-concurrency (ADR-0009), appointment-queries, appointment-cancellation choices; don't re-raise
+- [Accepted booking decisions](project_accepted_booking_decisions.md) — booking-allocation, booking-endpoint, booking-concurrency (ADR-0009), appointment-queries, appointment-cancellation, idempotent-booking choices; don't re-raise
 - [Running checks](reference_running_checks.md) — nvm/corepack/Docker PATH setup and zsh exit-code gotcha for lint/tests

@@ -41,3 +41,8 @@ Intentional for `appointment-cancellation` (2026-12-22); not findings:
 - Cancel takes no advisory lock (ADR-0009 scope is bookings only); single conditional `updateMany`, then re-read on BOTH paths (success builds the 200, failure picks 404/409/422).
 - Separate `CancellationService` (not a method on BookingService); no cancel log line / metric until `metrics` feature.
 - Cancelled-and-started → 409; request body ignored, not rejected (spec FR-6).
+
+Engineer decisions for `idempotent-booking` (2026-12-22, in spec FR-1/FR-7, ADR-0008 note); not findings:
+
+- Key = 1–128 chars 0x21–0x7E, validated by a custom param decorator (`400` naming `Idempotency-Key`); hash = SHA-256 of `JSON.stringify(request.body)` computed in the controller (field order/values count, no normalisation; ADR-0008 "canonical" wording kept).
+- Second key lookup inside the booking tx right after the advisory locks (same body ⇒ same locks ⇒ twin already committed); P2002 re-read kept for different-body races across dealerships.

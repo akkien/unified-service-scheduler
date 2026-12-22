@@ -48,7 +48,7 @@ describe('BookingService against PostgreSQL 17 (FR-2, FR-3)', () => {
     insertAppointment(pg, { vehicleId: B.vehicle2, ...overrides });
 
   const book = (overrides: Partial<BookAppointmentCommand> = {}) =>
-    service.book(command(overrides));
+    service.book(command(overrides)).then((result) => result.appointment);
 
   const expectCode = (overrides: Partial<BookAppointmentCommand>, code: string) =>
     expect(book(overrides)).rejects.toMatchObject({ code });
@@ -420,6 +420,48 @@ describe('BookingService against PostgreSQL 17 (FR-2, FR-3)', () => {
       }),
     );
   });
+
+  it.each([
+    ['the same body hash → replay of the committed appointment', 'hash-a', true],
+    ['another body hash → IDEMPOTENCY_KEY_REUSED', 'hash-b', false],
+  ])(
+    'AC-17 ADR-0008 a real unique violation on the key (P2002) is re-read: %s',
+    async (_, winnerHash, replays) => {
+      const insert = repository.insertAppointment.bind(repository);
+      let winnerId = '';
+      jest
+        .spyOn(repository, 'insertAppointment')
+        .mockImplementationOnce(async (tx, appointment) => {
+          // A concurrent request with the same key commits at another dealership between our key lookups and our insert.
+          winnerId = await insertAppointment(pg, {
+            dealershipId: B.d2,
+            serviceBayId: B.d2Bay1,
+            technicianId: B.d2Tech1,
+            vehicleId: B.vehicle2,
+            idempotencyKey: 'race-key',
+          });
+          await pg.query('UPDATE appointment SET request_hash = $2 WHERE id = $1', [
+            winnerId,
+            winnerHash,
+          ]);
+          return insert(tx, appointment);
+        });
+
+      const outcome = await service
+        .book(command({ idempotency: { key: 'race-key', hash: 'hash-a' } }))
+        .then(
+          (result) => ({ replayed: result.replayed, id: result.appointment.id }),
+          (error: unknown) => ({ code: (error as { code?: string }).code }),
+        );
+
+      // Compared after the call: `winnerId` is only known once the spy has run.
+      expect(outcome).toEqual(
+        replays ? { replayed: true, id: winnerId } : { code: 'IDEMPOTENCY_KEY_REUSED' },
+      );
+      const rows = await pg.query('SELECT id FROM appointment');
+      expect(rows.rows).toEqual([{ id: winnerId }]);
+    },
+  );
 
   it('ADR-0009 waiting longer than lock_timeout for the dealership lock → CONCURRENT_BOOKING_CONFLICT; the connection is freed', async () => {
     // Another session holds the dealership booking lock (same key space and key as AppointmentsRepository.lockForBooking).

@@ -18,6 +18,39 @@ and copied here by `/feature complete`; decisions outside a feature are written 
 **Verification performed:** <tests run, manual checks, docs consulted>
 -->
 
+## 2026-12-22 — Feature `idempotent-booking`
+
+**Tool / mode:** Claude Code (VS Code), `/feature load` (spec questions) → `start` → `review` (reviewer subagent, approve with nits) → fixes →
+`complete`.
+
+**Key prompts:**
+
+- "Same body means hashing the body — why compare meaning?" then "No — reordered fields count as a different body": the AI's proposal of a
+  semantically normalised hash was rejected; the hash is of the body as received (spec FR-7). Key characters: printable ASCII without spaces;
+  a replay logs the appointment id, not the key.
+- At load the AI flagged that ADR-0009's advisory locks serialise same-key twins, so the second would fail with `409 VEHICLE_ALREADY_BOOKED`
+  before ever reaching ADR-0008's `P2002`; the plan added a key lookup inside the transaction (ADR-0008 implementation note).
+
+**AI mistakes:**
+
+- What: a unit test for "upper-case UUID is a different body" used a UUID without letters. | Detected by: test run. | Fix: UUID with letters.
+- What: the plan read the header with `@Headers()` + a pipe; Nest's `@Headers()` takes no pipes. | Detected by: `yarn typecheck`. | Fix: a
+  custom `@IdempotencyKey()` param decorator.
+- What: the new `P2002` integration test built its expectation before the id it compares was known. | Detected by: test run. | Fix: compare
+  after the call (the service was correct).
+- What: e2e tests were written after the controller. | Detected by: AI self-check. | Fix: mutation check — without the in-transaction lookup,
+  10 concurrent same-key requests give 1 × `201` + 9 × `409 VEHICLE_ALREADY_BOOKED`; code restored.
+- What (review NITs, all fixed): an array "repeated header" case Node never produces (→ `a, b` + a real two-line e2e case); no `pattern` on the
+  Swagger header; no deterministic integration test of the `P2002` branch; ADR-0008 "canonical" wording. | Detected by: reviewer subagent.
+
+**Rejected or changed proposals:**
+
+- Proposal: canonical hash with semantic normalisation (sorted keys, lower-case UUIDs, `startTime` as an instant). | Decision: hash the body as
+  received. | Reason: engineer — an accidental retry resends the identical payload; simpler rule.
+
+**Verification performed:** `yarn lint`, `yarn typecheck`, Prettier check, `yarn test` (338), `yarn test:int` (217), `yarn build`; mutation check
+of the in-transaction key lookup; reviewer subagent (4 NITs, fixed).
+
 ## 2026-12-22 — Feature `appointment-cancellation`
 
 **Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → `review` (reviewer subagent, approve with nits) → fixes → `complete`.

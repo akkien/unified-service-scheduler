@@ -136,6 +136,26 @@ describe('API docs (e2e, FR-10)', () => {
     expect(Object.keys(document.components.schemas)).toContain('AppointmentList');
   });
 
+  it('AC-17 POST /api/v1/appointments documents the optional Idempotency-Key header, the replay header and IDEMPOTENCY_KEY_REUSED', () => {
+    const post = document.paths['/api/v1/appointments']?.post;
+
+    expect(post?.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: 'Idempotency-Key',
+          in: 'header',
+          required: false,
+          schema: expect.objectContaining({
+            maxLength: 128,
+            pattern: '^[\\x21-\\x7E]{1,128}$',
+          }) as unknown,
+        }),
+      ]),
+    );
+    expect(JSON.stringify(post?.responses['201'])).toContain('Idempotent-Replayed');
+    expect(JSON.stringify(post?.responses['422'])).toContain('IDEMPOTENCY_KEY_REUSED');
+  });
+
   it('FR-9 error responses use the shared problem+json schema', () => {
     const response = document.paths['/api/v1/appointments']?.post?.responses['409'];
 

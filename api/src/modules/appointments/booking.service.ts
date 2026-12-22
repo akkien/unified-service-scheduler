@@ -7,14 +7,16 @@ import {
   AppointmentsRepository,
   type DealershipSchedule,
   type Db,
+  type IdempotencyRecord,
   type InsertedAppointment,
 } from './appointments.repository';
-import type { AssignedResource, BookedAppointment } from './appointment-view';
+import type { AppointmentView, AssignedResource, BookedAppointment } from './appointment-view';
 import { deriveConflictResource } from './domain/conflict-resource';
 import {
   ConcurrentBookingConflictError,
   CustomerNotFoundError,
   DealershipNotFoundError,
+  IdempotencyKeyReusedError,
   NoBayAvailableError,
   NoQualifiedTechnicianAvailableError,
   ServiceNotSupportedAtDealershipError,
@@ -32,6 +34,14 @@ export interface BookAppointmentCommand {
   readonly customerId: string;
   readonly vehicleId: string;
   readonly startTime: Date;
+  /** `Idempotency-Key` + SHA-256 of the request body (FR-7); absent when the request had no key. */
+  readonly idempotency?: IdempotencyRecord;
+}
+
+/** A new booking, or the replay of the one created earlier with the same `Idempotency-Key` and body (FR-7). */
+export interface BookingResult {
+  readonly appointment: AppointmentView;
+  readonly replayed: boolean;
 }
 
 /** A request that passed FR-2 steps 3–6; only availability (steps 7–9) is left. */
@@ -76,8 +86,27 @@ export class BookingService {
     private readonly config: ConfigService<Env, true>,
   ) {}
 
-  async book(command: BookAppointmentCommand): Promise<BookedAppointment> {
+  async book(command: BookAppointmentCommand): Promise<BookingResult> {
+    // FR-2 step 2: a key seen before decides at once (replay or 422), before any other rule.
+    const earlier = await this.replayFor(command.idempotency);
+    if (earlier !== undefined) return earlier;
     return this.allocate(await this.checkRequest(command));
+  }
+
+  /**
+   * FR-7: the stored appointment of a key seen with the same body hash (a replay), `422` with another hash, `undefined` for an
+   * unseen key or no key. Only successful bookings store a key, so a failed request can be retried with it.
+   */
+  private async replayFor(
+    idempotency: IdempotencyRecord | undefined,
+    db?: Db,
+  ): Promise<BookingResult | undefined> {
+    if (idempotency === undefined) return undefined;
+    const stored = await this.repository.findByIdempotencyKey(idempotency.key, db);
+    if (stored === null) return undefined;
+    if (stored.requestHash !== idempotency.hash) throw new IdempotencyKeyReusedError();
+    this.logger.log({ appointmentId: stored.appointment.id, replayed: true }, 'Idempotent replay');
+    return { appointment: stored.appointment, replayed: true };
   }
 
   /** FR-2 steps 3–6, first failing rule wins. */
@@ -112,7 +141,7 @@ export class BookingService {
   }
 
   /** FR-3: select + insert per attempt; after the last overlap, re-evaluate steps 7–9 or report a concurrent conflict. */
-  private async allocate(allocation: Allocation): Promise<BookedAppointment> {
+  private async allocate(allocation: Allocation): Promise<BookingResult> {
     const maxAttempts = this.config.get('BOOKING_MAX_ALLOCATION_ATTEMPTS', { infer: true });
     let pending: PendingConflict | undefined;
 
@@ -122,6 +151,10 @@ export class BookingService {
         return await this.repository.withTransaction(async (tx) => {
           const { command, interval, dealership } = allocation;
           await this.repository.lockForBooking(tx, dealership.id, command.vehicleId);
+          // A twin request with the same key and body holds the same locks, so it committed before we got here: replay it
+          // instead of failing step 7 with VEHICLE_ALREADY_BOOKED (ADR-0008, ADR-0009).
+          const twin = await this.replayFor(command.idempotency, tx);
+          if (twin !== undefined) return twin;
           chosen = requireResources(await this.checkAvailability(allocation, pending, tx));
           const row = await this.repository.insertAppointment(tx, {
             dealershipId: command.dealershipId,
@@ -131,13 +164,23 @@ export class BookingService {
             serviceBayId: chosen.bay.id,
             technicianId: chosen.technician.id,
             interval,
+            idempotency: command.idempotency,
           });
-          return toBookedAppointment(row, chosen, dealership.timeZone);
+          return {
+            appointment: toBookedAppointment(row, chosen, dealership.timeZone),
+            replayed: false,
+          };
         });
       } catch (error) {
         const violation = mapPrismaError(error);
         // Waited longer than lock_timeout for the dealership / vehicle lock: the slot could not be secured; no retry (ADR-0009).
         if (violation?.kind === 'lock-timeout') throw new ConcurrentBookingConflictError();
+        // Same key, different body (so different locks), inserted concurrently: the UNIQUE index decides; re-read (ADR-0008).
+        if (violation?.kind === 'unique' && violation.target === 'idempotency_key') {
+          const winner = await this.replayFor(allocation.command.idempotency);
+          if (winner !== undefined) return winner;
+          throw error;
+        }
         if (violation?.kind !== 'overlap' || chosen === undefined) throw error;
         pending = { attempt, previous: chosen, dbMessage: violation.dbMessage };
       }

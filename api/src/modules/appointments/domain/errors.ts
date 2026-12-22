@@ -41,6 +41,17 @@ export class VehicleNotFoundError extends DomainError {
   }
 }
 
+// --- FR-2 step 2 / FR-7: idempotency (422) ---
+
+export class IdempotencyKeyReusedError extends DomainError {
+  readonly code = ERROR_CODES.IDEMPOTENCY_KEY_REUSED;
+  readonly status = 422;
+
+  constructor() {
+    super('This Idempotency-Key was already used with a different request body.');
+  }
+}
+
 // --- FR-4: read by id (404) ---
 
 export class AppointmentNotFoundError extends DomainError {

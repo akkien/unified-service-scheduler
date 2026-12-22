@@ -11,6 +11,14 @@ Feature Roadmap in [project-overview.md](project-overview.md).
 - **Tests:** <n> unit, <n> integration / e2e
 -->
 
+## containerization (2026-12-22)
+
+- **Built:** multi-stage `api/Dockerfile` (`node:24-alpine`, production deps only, non-root, healthcheck), `api/.dockerignore`,
+  `docker-compose.yml` (postgres 17 with healthcheck + api waiting for it; slots for migrations and the `observability`
+  profile), CI `compose-smoke` job; successful `/health/*` probes no longer logged; README / CLAUDE.md run docs updated
+- **ACs covered:** AC-25 (health reachable through Compose; readiness DB check in `database-schema`)
+- **Tests:** 7 unit (57 total), 1 e2e (18 integration total); Compose smoke run (manual + CI job)
+
 ## http-foundation (2026-12-22)
 
 - **Built:** `X-Request-Id` correlation shared by response, pino JSON logs and error bodies; global `ValidationPipe`;

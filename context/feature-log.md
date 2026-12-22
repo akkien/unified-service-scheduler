@@ -11,6 +11,14 @@ Feature Roadmap in [project-overview.md](project-overview.md).
 - **Tests:** <n> unit, <n> integration / e2e
 -->
 
+## database-schema (2026-12-22)
+
+- **Built:** Prisma 7.10.1 schema for all ERD tables (composite FKs for dealership scope); hand-written migration with
+  `btree_gist`, check constraints and 3 exclusion constraints on `CONFIRMED` appointments; `PrismaService`;
+  `/health/ready` with `SELECT 1` → `503 DATABASE_UNAVAILABLE`; Compose `migrate` service; migration drift test
+- **ACs covered:** AC-04, AC-07, AC-10, AC-11 (database level; concurrency test in `booking-concurrency`), AC-25
+- **Tests:** 5 unit (62 total), 27 integration (45 total)
+
 ## containerization (2026-12-22)
 
 - **Built:** multi-stage `api/Dockerfile` (`node:24-alpine`, production deps only, non-root, healthcheck), `api/.dockerignore`,

@@ -11,6 +11,15 @@ Feature Roadmap in [project-overview.md](project-overview.md).
 - **Tests:** <n> unit, <n> integration / e2e
 -->
 
+## scheduling-rules (2026-12-22)
+
+- **Built:** framework-free time rules in `modules/appointments/domain/`: half-open `Interval`, `fitsOpeningHours` (Luxon,
+  local start date, DST-safe), `assertBookableTime` (past → too soon → too far → not aligned → opening hours) and one
+  error class per code; new 30-min minimum lead time (`START_TIME_TOO_SOON`, `BOOKING_MIN_LEAD_MINUTES`); granularity
+  must divide 60. Not wired yet (`booking-allocation`)
+- **ACs covered:** AC-03, AC-04 (interval maths), AC-12, AC-13 (domain part); FR-2 step 5, FR-9
+- **Tests:** 103 new unit (188 total, 100 % branch coverage of `domain/`), integration unchanged (74)
+
 ## reference-data-api (2026-12-22)
 
 - **Built:** read-only `GET /api/v1/dealerships`, `/service-types`, `/customers` in a `reference-data` module

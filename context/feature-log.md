@@ -11,6 +11,13 @@ Feature Roadmap in [project-overview.md](project-overview.md).
 - **Tests:** <n> unit, <n> integration / e2e
 -->
 
+## reference-data-api (2026-12-22)
+
+- **Built:** read-only `GET /api/v1/dealerships`, `/service-types`, `/customers` in a `reference-data` module
+  (repository → mapper → thin controller); `{ "data": [...] }` envelope as the list convention (spec §5); no email (A-02)
+- **ACs covered:** AC-22 (endpoints; data from `seed-data`)
+- **Tests:** 8 unit (85 total), 10 e2e (74 integration total)
+
 ## seed-data (2026-12-22)
 
 - **Built:** deterministic, idempotent seed (`prisma/seed-data.ts`, `prisma/seed.ts`, `yarn db:seed` via `tsx`) of the

@@ -11,6 +11,14 @@ Feature Roadmap in [project-overview.md](project-overview.md).
 - **Tests:** <n> unit, <n> integration / e2e
 -->
 
+## booking-outcome-log (2026-12-22)
+
+- **Built:** one `booking.outcome` JSON log line per `POST /api/v1/appointments` response (outcome `confirmed` / `replayed` / error code,
+  ids, attempts, durationMs, requestId), written on response finish by a middleware before the body parser (malformed JSON included); scope
+  split: `metrics` moved to stretch (roadmap #17), spec AC-28 added, AC-24 under Stretch, ADR-0005 implementation note
+- **ACs covered:** AC-28 (and AC-23 for its `requestId`)
+- **Tests:** 15 new unit (353 total), 10 new integration / e2e (227 total)
+
 ## idempotent-booking (2026-12-22)
 
 - **Built:** optional `Idempotency-Key` on `POST /api/v1/appointments` (1–128 printable ASCII); key + SHA-256 of the body as received stored with

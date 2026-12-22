@@ -18,6 +18,44 @@ and copied here by `/feature complete`; decisions outside a feature are written 
 **Verification performed:** <tests run, manual checks, docs consulted>
 -->
 
+## 2026-12-22 — Feature `http-foundation`
+
+**Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → `complete`; `refactor-scanner` subagent on `api/src/common`.
+
+**Key prompts:**
+
+- Spec gaps settled before coding: valid inbound `X-Request-Id` (1–128 chars of `[A-Za-z0-9._-]`), `404 ROUTE_NOT_FOUND`,
+  problem `type: about:blank`, `/api/v1` prefix in this feature — recorded in `docs/spec.md` (AC-23, FR-9).
+- "Do we use OpenTelemetry? Is pino redundant with it? Other logging choices?" — asked before approving the dependencies.
+
+**AI mistakes:**
+
+- What: error filter typed with `express` `Request` / `Response`, but `@types/express` is not installed. | Detected by:
+  `yarn typecheck` / `yarn build` (TS7016). | Fix: `node:http` `IncomingMessage` / `ServerResponse`, no new dependency.
+- What: unit test passed `Logger.prototype.error` to `expect` (`unbound-method`). | Detected by: `yarn lint`. | Fix: spy kept
+  in a variable.
+
+**Debugging:**
+
+- Symptom: `yarn lint` rejected `NestFactory.create(…, { bufferLogs: true })`. | Root cause: typescript-eslint
+  `no-unsafe-class-instance-assignment` — Nest types its options as a class. | How found: lint output. | Fix: one justified
+  inline disable in `main.ts`; the e2e app does not need `bufferLogs`.
+
+**Rejected or changed proposals:**
+
+- Proposal: `nestjs-pino` for logs. | Decision: kept after the engineer questioned it. | Reason: OpenTelemetry is tracing
+  only (stretch #17) and later adds `traceId` to pino lines; Nest `ConsoleLogger` / winston lack automatic per-request
+  binding; changing it would need an ADR superseding ADR-0005.
+- Proposal (`refactor-scanner`): extract `requestIdFromHeaders` and a shared UUID test regex. | Decision: not done. |
+  Reason: 1-line / 2-use similarities; revisit at a third use.
+
+**Open item:** framework 4xx errors other than 400 / 404 (e.g. `413`) keep their status with code `VALIDATION_ERROR` and a
+fixed `detail`; not yet confirmed by the engineer or recorded in the spec.
+
+**Verification performed:** `yarn lint`, `yarn typecheck`, Prettier check, `yarn test` (50), `yarn test:int` (17, incl.
+16 e2e for AC-14 / AC-23 / AC-25 / FR-9 / FR-10), `yarn build`; nestjs-pino and pino-http options checked in their docs;
+peer ranges checked against NestJS 12.
+
 ## 2026-12-22 — Feature `api-scaffold`
 
 **Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → `test` → `complete`.

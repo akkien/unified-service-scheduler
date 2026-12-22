@@ -285,7 +285,18 @@ Content-Type: application/json
 
 ########################################################################
 ### 7. Operations (AC-23 – AC-25)
+GET {{baseUrl}}/health/live
+
+###
 GET {{baseUrl}}/health/ready
+
+### 7a. Correlation: response header X-Request-Id echoes demo-req-001 (AC-23)
+GET {{baseUrl}}/health/live
+X-Request-Id: demo-req-001
+
+### 7b. Unknown route → 404 ROUTE_NOT_FOUND problem+json with the same requestId (FR-9, AC-23)
+GET {{api}}/does-not-exist
+X-Request-Id: demo-req-002
 
 ###
 GET {{baseUrl}}/metrics

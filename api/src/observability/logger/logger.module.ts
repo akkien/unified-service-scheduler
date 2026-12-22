@@ -1,0 +1,48 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { type DynamicModule, Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { LoggerModule, type Params } from 'nestjs-pino';
+import type { DestinationStream } from 'pino';
+import { REQUEST_ID_HEADER, resolveRequestId } from '../../common/correlation';
+import type { Env } from '../../common/config/env.schema';
+
+/** Sets `req.id` once per request; logger, response header and problem+json body all read it (spec AC-23). */
+export function assignRequestId(req: IncomingMessage, res: ServerResponse): string {
+  const id = resolveRequestId(req.headers[REQUEST_ID_HEADER.toLowerCase()]);
+  res.setHeader(REQUEST_ID_HEADER, id);
+  return id;
+}
+
+/**
+ * pino JSON logs to stdout (ADR-0005). Every request line carries `requestId`; request / response
+ * serializers keep method, url and status only — no headers or bodies (no PII).
+ */
+@Module({})
+export class AppLoggerModule {
+  static forRoot(destination?: DestinationStream): DynamicModule {
+    return {
+      module: AppLoggerModule,
+      imports: [
+        LoggerModule.forRootAsync({
+          inject: [ConfigService],
+          useFactory: (config: ConfigService<Env, true>): Params => ({
+            pinoHttp: {
+              level: config.get('LOG_LEVEL', { infer: true }),
+              stream: destination,
+              genReqId: assignRequestId,
+              quietReqLogger: true,
+              customAttributeKeys: { reqId: 'requestId' },
+              serializers: {
+                req: (req: { method?: string; url?: string }) => ({
+                  method: req.method,
+                  url: req.url,
+                }),
+                res: (res: { statusCode?: number }) => ({ statusCode: res.statusCode }),
+              },
+            },
+          }),
+        }),
+      ],
+    };
+  }
+}

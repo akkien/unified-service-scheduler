@@ -1,9 +1,18 @@
 import { type DynamicModule, Module } from '@nestjs/common';
+import { APP_FILTER, APP_PIPE } from '@nestjs/core';
 import { ConfigModule, type ConfigModuleOptions } from '@nestjs/config';
+import type { DestinationStream } from 'pino';
 import { ClockModule } from './common/clock';
 import { envSchema } from './common/config/env.schema';
+import { ProblemDetailsFilter } from './common/filters/problem-details.filter';
+import { createValidationPipe } from './common/validation/validation.pipe';
+import { HealthModule } from './modules/health/health.module';
+import { AppLoggerModule } from './observability/logger/logger.module';
 
-export type AppModuleOptions = Pick<ConfigModuleOptions, 'ignoreEnvFile' | 'envFilePath'>;
+export type AppModuleOptions = Pick<ConfigModuleOptions, 'ignoreEnvFile' | 'envFilePath'> & {
+  /** Log destination; defaults to stdout. Tests pass an in-memory stream. */
+  logDestination?: DestinationStream;
+};
 
 /**
  * Root module. Built with `forRoot()` so config validation runs when the app is bootstrapped,
@@ -22,7 +31,13 @@ export class AppModule {
           envFilePath: options.envFilePath ?? ['.env', '../.env'],
           ignoreEnvFile: options.ignoreEnvFile ?? false,
         }),
+        AppLoggerModule.forRoot(options.logDestination),
         ClockModule,
+        HealthModule,
+      ],
+      providers: [
+        { provide: APP_PIPE, useFactory: createValidationPipe },
+        { provide: APP_FILTER, useClass: ProblemDetailsFilter },
       ],
     };
   }

@@ -68,7 +68,7 @@ All endpoints are under `/api/v1`, JSON in/out.
 - **FR-6 Cancel** — `POST /appointments/{id}/cancel` → `200` with `status: CANCELLED`, `cancelledAt` set. Errors: `404 APPOINTMENT_NOT_FOUND`, `409 APPOINTMENT_ALREADY_CANCELLED`, `422 APPOINTMENT_ALREADY_STARTED` (start ≤ now). The transition happens at most once, even under concurrent cancel requests.
 - **FR-7 Idempotency** — key unseen → process normally and store key + SHA-256 of the canonical request body on the created appointment. Key seen with same body hash → return the stored appointment with `201` and header `Idempotent-Replayed: true` (even if since cancelled). Key seen with a different hash → `422 IDEMPOTENCY_KEY_REUSED`. Failed requests (4xx) do not store the key.
 - **FR-8 Reference data (read-only)** — `GET /dealerships` (incl. time zone, opening hours), `GET /service-types`, `GET /customers` (incl. vehicles). Used by the demo client.
-- **FR-9 Error model** — all errors are RFC 9457 `application/problem+json`: `type`, `title`, `status`, `detail`, `code` (catalogue below), `requestId`, optional `errors[]` for field validation. No stack traces or SQL.
+- **FR-9 Error model** — all errors are RFC 9457 `application/problem+json`: `type`, `title`, `status`, `detail`, `code` (catalogue below), `requestId`, optional `errors[]` for field validation. No stack traces or SQL. `type` is `about:blank` and `title` the HTTP status phrase (RFC 9457 §4.2.1); clients act on `code`. An unknown route → `404 ROUTE_NOT_FOUND`.
 - **FR-10 Operations** — `GET /health/live`, `GET /health/ready` (DB check), `GET /metrics` (Prometheus), `GET /docs` (Swagger UI). Not versioned under `/api/v1`.
 - **FR-11 Availability (stretch)** — `GET /availability?dealershipId=&serviceTypeId=&date=YYYY-MM-DD` → start times (15-min grid, local date) where FR-2 steps 5–9 would pass (ignoring vehicle).
 
@@ -76,7 +76,7 @@ All endpoints are under `/api/v1`, JSON in/out.
 | HTTP | code |
 |---|---|
 | 400 | `VALIDATION_ERROR` |
-| 404 | `DEALERSHIP_NOT_FOUND`, `SERVICE_TYPE_NOT_FOUND`, `CUSTOMER_NOT_FOUND`, `VEHICLE_NOT_FOUND`, `APPOINTMENT_NOT_FOUND` |
+| 404 | `ROUTE_NOT_FOUND`, `DEALERSHIP_NOT_FOUND`, `SERVICE_TYPE_NOT_FOUND`, `CUSTOMER_NOT_FOUND`, `VEHICLE_NOT_FOUND`, `APPOINTMENT_NOT_FOUND` |
 | 409 | `VEHICLE_ALREADY_BOOKED`, `NO_BAY_AVAILABLE`, `NO_QUALIFIED_TECHNICIAN_AVAILABLE`, `CONCURRENT_BOOKING_CONFLICT`, `APPOINTMENT_ALREADY_CANCELLED` |
 | 422 | `VEHICLE_NOT_OWNED_BY_CUSTOMER`, `START_TIME_IN_PAST`, `START_TIME_TOO_FAR`, `START_TIME_NOT_ALIGNED`, `OUTSIDE_OPENING_HOURS`, `SERVICE_NOT_SUPPORTED_AT_DEALERSHIP`, `IDEMPOTENCY_KEY_REUSED`, `APPOINTMENT_ALREADY_STARTED` |
 | 500 | `INTERNAL_ERROR` |
@@ -112,7 +112,7 @@ Default context unless stated: dealership D1 open Mon 08:00–18:00 local, servi
 
 ### Reference data & operations (FR-8 – FR-10)
 - **AC-22 Reference data** — `GET /dealerships`, `/service-types`, `/customers` return seeded data with ids usable in FR-1.
-- **AC-23 Correlation** — every response carries `X-Request-Id` (echoes a valid inbound value, else generates a UUID); every log line for the request and every problem+json body contain the same `requestId`; log lines contain `traceId` when tracing is enabled.
+- **AC-23 Correlation** — every response carries `X-Request-Id` (echoes a valid inbound value — 1–128 characters of `[A-Za-z0-9._-]` — else generates a UUID); every log line for the request and every problem+json body contain the same `requestId`; log lines contain `traceId` when tracing is enabled.
 - **AC-24 Metrics** — `/metrics` exposes `http_server_request_duration_seconds` (method, route, status) and `booking_requests_total{outcome}` where `outcome` is `confirmed` or the error code; each booking request increments exactly one outcome.
 - **AC-25 Health** — `/health/live` → `200` while the process runs; `/health/ready` → `200` when DB reachable, `503` otherwise.
 

@@ -11,6 +11,14 @@ Feature Roadmap in [project-overview.md](project-overview.md).
 - **Tests:** <n> unit, <n> integration / e2e
 -->
 
+## availability-endpoint (2026-12-22, stretch)
+
+- **Built:** `GET /api/v1/availability?dealershipId&serviceTypeId&date` — local-date 15-min starts that pass booking's time policy and have a
+  free bay and qualified technician (one query of the day's confirmed appointments); `{ data, date, timeZone }`; `404` / `422` like booking;
+  empty list for closed / past / too-far days; Swagger; `examples.http` 0d
+- **ACs covered:** AC-26; FR-11
+- **Tests:** 18 new unit (373 total), 15 new integration / e2e (249 total)
+
 ## api-docs-harness (2026-12-22)
 
 - **Built:** Swagger examples per problem code and contract tests over every operation / schema; `examples.http` with an `# Expect` line on every

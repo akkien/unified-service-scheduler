@@ -1,7 +1,7 @@
 import { DomainError } from '../../../common/errors/domain-error';
 import { ERROR_CODES } from '../../../common/errors/error-codes';
 
-/** Booking errors of spec FR-2 / FR-3 and read errors of FR-4 (catalogue in docs/spec.md). Details are safe for clients: ids only, no PII. */
+/** Booking errors of spec FR-2 / FR-3, read errors of FR-4 and cancel errors of FR-6 (catalogue in docs/spec.md). Details are safe for clients: ids only, no PII. */
 
 // --- FR-2 step 3: references (404) ---
 
@@ -158,5 +158,25 @@ export class ConcurrentBookingConflictError extends DomainError {
 
   constructor() {
     super('The slot was taken by concurrent bookings; please try again.');
+  }
+}
+
+// --- FR-6: cancel (409 / 422) ---
+
+export class AppointmentAlreadyCancelledError extends DomainError {
+  readonly code = ERROR_CODES.APPOINTMENT_ALREADY_CANCELLED;
+  readonly status = 409;
+
+  constructor() {
+    super('The appointment is already cancelled.');
+  }
+}
+
+export class AppointmentAlreadyStartedError extends DomainError {
+  readonly code = ERROR_CODES.APPOINTMENT_ALREADY_STARTED;
+  readonly status = 422;
+
+  constructor() {
+    super('The appointment has already started and can no longer be cancelled.');
   }
 }

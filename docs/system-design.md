@@ -83,7 +83,7 @@ Runtime topology in Docker Compose: `api`, `postgres`; `prometheus` and `jaeger`
 | **API gateway / IdP** *(future)* | TLS termination, OIDC authentication, per-dealership authorisation, rate limiting. Not implemented (A-02). |
 | **Correlation middleware** | Accepts or generates `X-Request-Id`, binds it to the logger and the response; adds trace ids. |
 | **ValidationPipe + exception filter** | Whitelists and validates DTOs (`400`); maps domain errors to RFC 9457 problem+json with stable `code` (spec FR-9). |
-| **Appointments module** | `AppointmentsController` (thin) → `BookingService` (orchestration, transaction, retry) → `AppointmentsRepository` (overlap queries, insert, cancel). Owns idempotency (ADR-0008). |
+| **Appointments module** | `AppointmentsController` (thin) → one service per use case: `BookingService` (orchestration, transaction, retry), `AppointmentQueryService` (get, list), `CancellationService` (conditional cancel) → `AppointmentsRepository` (overlap queries, insert, reads, cancel). Owns idempotency (ADR-0008). |
 | **Scheduling domain** | Pure TypeScript: half-open interval maths, time policy (past, lead time, horizon, 15-min alignment, opening hours in dealership time zone), error types. No framework imports; fully unit-tested. |
 | **Reference-data module** | Read-only endpoints for dealerships (with opening hours), service types and customers/vehicles (FR-8). |
 | **Availability module** *(stretch)* | Computes bookable start times for a day by reusing the domain rules and repository overlap queries (FR-11). |
@@ -157,7 +157,7 @@ sequenceDiagram
 ```
 
 ### 3.2 Other flows
-- **Cancel:** one conditional update `UPDATE … SET status = 'CANCELLED', cancelled_at = now WHERE id = $1 AND status = 'CONFIRMED' AND start_at > now` (`now` from the injected `Clock`). If no row changed, re-read by id to choose `404` / `409 already cancelled` / `422 already started`. Check and write are one atomic statement, so two concurrent cancels cannot both succeed (AC-21). The partial exclusion constraints immediately stop counting the row, so the slot is bookable again (AC-10, AC-20).
+- **Cancel:** one conditional update `UPDATE … SET status = 'CANCELLED', cancelled_at = now WHERE id = $1 AND status = 'CONFIRMED' AND start_at > now` (`now` from the injected `Clock`). Then the row is read back by id: if it changed, that is the `200` response; if not, the re-read chooses `404` / `409 already cancelled` (wins over started) / `422 already started`. Check and write are one atomic statement, so two concurrent cancels cannot both succeed (AC-21). The partial exclusion constraints immediately stop counting the row, so the slot is bookable again (AC-10, AC-20).
 - **Get / list:** simple reads; list selects appointments **starting** in `[from, to)` (spec FR-5), so the `(dealership_id, start_at)` index bounds both ends of the 31-day window; optional filters (status, service type, bay, technician, customer, vehicle) apply to the rows it returns.
 - **Availability (stretch):** for each 15-min start on the local date that passes the time policy, the slot is available if at least one bay and one qualified technician are free, computed from one range query per resource type for the day.
 

@@ -35,3 +35,9 @@ Engineer decisions for `appointment-queries` (2026-12-22, in spec FR-5/AC-19); n
 - List filters on START only (`from ≤ startTime < to`), not overlap; running appts that started before `from` are excluded.
 - Extra AND filters serviceTypeId/serviceBayId/technicianId/customerId/vehicleId beside status; unknown dealership → 404, unmatched filter → 200 [].
 - Tie-break id asc; window = absolute 31 × 24 h; raw `+` in query offset → 400 (documented: encode as %2B).
+
+Intentional for `appointment-cancellation` (2026-12-22); not findings:
+
+- Cancel takes no advisory lock (ADR-0009 scope is bookings only); single conditional `updateMany`, then re-read on BOTH paths (success builds the 200, failure picks 404/409/422).
+- Separate `CancellationService` (not a method on BookingService); no cancel log line / metric until `metrics` feature.
+- Cancelled-and-started → 409; request body ignored, not rejected (spec FR-6).

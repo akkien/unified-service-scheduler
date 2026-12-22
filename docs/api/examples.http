@@ -287,7 +287,6 @@ Content-Type: application/json
 
 ########################################################################
 ### 6. List and cancel
-# Needs feature `appointment-cancellation` (6d – 6f).
 # 6a. Appointments starting on @day at Northside, [from, to) half-open (AC-19)
 GET {{api}}/appointments?dealershipId={{dealershipNorthside}}&from={{day}}T00:00:00Z&to={{nextDay}}T00:00:00Z&status=CONFIRMED
 
@@ -298,13 +297,14 @@ GET {{api}}/appointments?dealershipId={{dealershipNorthside}}&from={{day}}T00:00
 ### 6c. Window over 31 days → 400 VALIDATION_ERROR naming `to` (AC-19)
 GET {{api}}/appointments?dealershipId={{dealershipNorthside}}&from={{day}}T00:00:00Z&to=2027-03-01T00:00:00Z
 
-### 6d. Cancel the first booking (AC-20)
+### 6d. Cancel the first booking (AC-20) — no body
+POST {{api}}/appointments/{{bookOk.response.body.id}}/cancel
+# Expect 200, status CANCELLED, cancelledAt set; BAY-01 and TECH-01 are free again at 09:00.
+
+### 6e. Cancel again → 409 APPOINTMENT_ALREADY_CANCELLED (AC-21); cancelledAt is not overwritten
 POST {{api}}/appointments/{{bookOk.response.body.id}}/cancel
 
-### 6e. Cancel again → 409 APPOINTMENT_ALREADY_CANCELLED (AC-21)
-POST {{api}}/appointments/{{bookOk.response.body.id}}/cancel
-
-### 6f. Slot freed: book vehicle 3 at 09:00 again → 201 (AC-10)
+### 6f. Slot freed: vehicle 3, refused in 2b, books 09:00 now → 201 with BAY-01 (AC-10, AC-20)
 POST {{api}}/appointments
 Content-Type: application/json
 
@@ -315,6 +315,7 @@ Content-Type: application/json
   "vehicleId": "{{vehicle3}}",
   "startTime": "{{day}}T09:00:00+00:00"
 }
+# Expect 201 (BAY-01, TECH-01).
 
 ########################################################################
 ### 7. Operations (AC-23 – AC-25)

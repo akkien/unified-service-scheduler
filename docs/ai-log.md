@@ -18,6 +18,39 @@ and copied here by `/feature complete`; decisions outside a feature are written 
 **Verification performed:** <tests run, manual checks, docs consulted>
 -->
 
+## 2026-12-22 — Feature `appointment-cancellation`
+
+**Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → `review` (reviewer subagent, approve with nits) → fixes → `complete`.
+
+**Key prompts:**
+
+- "As proposed" for the two spec gaps the AI raised at load: an appointment both cancelled and started gets `409 APPOINTMENT_ALREADY_CANCELLED`
+  (the state is final); `POST …/cancel` has no body and ignores any body. Recorded in spec FR-6.
+- "I restarted the machine; just test again as usual, change nothing" — after one failed integration run (below).
+
+**AI mistakes:**
+
+- What: the service test was written together with the service and never seen failing; the e2e tests were written after the controller. |
+  Detected by: AI self-check. | Fix: a mutation check instead: without `status: 'CONFIRMED'` in the conditional update, 3 e2e tests fail
+  (already cancelled, 2 and 10 concurrent cancels); code restored.
+- What: system-design §3.2 said the row is re-read only when no row changed (the code also re-reads on success to build the `200`). | Detected by:
+  AI self-check against the docs. | Fix: wording updated.
+- What: while explaining the failed run, the AI first blamed parallel test containers, but `test:int` runs with `--runInBand` (one container at a
+  time). | Detected by: AI, reading the script. | Fix: corrected before any change was made.
+- What (review NITs, both fixed): system-design module row still routed cancel through `BookingService`; `examples.http` 6f had no `# Expect`
+  line. | Detected by: reviewer subagent. | Fix: as proposed.
+
+**Debugging:**
+
+- Symptom: during `/feature complete`, one `yarn test:int` run failed: `concurrency.int-spec.ts` (from `booking-concurrency`), 3 of 3 tests, file
+  time 120.7 s (normal full suite ≈ 45 s). Re-runs: the file alone passed, then 4 full runs passed. | Root cause: not confirmed (the detailed
+  failure output was not kept); the timing matches the 120 s `beforeAll` timeout (container start + migrate + app init), so a slow Docker start is
+  the likely cause. | How found: comparing file times across runs. | Fix: none in code (engineer: restart the machine); the next full run passed
+  (197, 46 s). If it recurs: keep the full log; a hook timeout points to the environment, an assertion diff to the lock logic.
+
+**Verification performed:** `yarn lint`, `yarn typecheck`, Prettier check, `yarn test` (311), `yarn test:int` (197, six full runs in total, one
+failure as above), `yarn build`; mutation check of the conditional update; reviewer subagent (2 NITs, fixed).
+
 ## 2026-12-22 — Feature `appointment-queries`
 
 **Tool / mode:** Claude Code (VS Code), `/feature load` (spec questions, scope change) → `start` → `test` → `complete`.

@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DomainError } from '../../../common/errors';
 import {
+  AppointmentAlreadyCancelledError,
+  AppointmentAlreadyStartedError,
   AppointmentNotFoundError,
   ConcurrentBookingConflictError,
   CustomerNotFoundError,
@@ -80,6 +82,18 @@ describe('appointment errors', () => {
       new NoQualifiedTechnicianAvailableError(),
       'NO_QUALIFIED_TECHNICIAN_AVAILABLE',
       409,
+    ],
+    [
+      'AppointmentAlreadyCancelledError',
+      new AppointmentAlreadyCancelledError(),
+      'APPOINTMENT_ALREADY_CANCELLED',
+      409,
+    ],
+    [
+      'AppointmentAlreadyStartedError',
+      new AppointmentAlreadyStartedError(),
+      'APPOINTMENT_ALREADY_STARTED',
+      422,
     ],
     [
       'ConcurrentBookingConflictError',

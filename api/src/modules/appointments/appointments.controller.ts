@@ -19,19 +19,21 @@ import { ApiProblemResponses } from '../../docs/api-problem-responses';
 import { AppointmentQueryService } from './appointment-query.service';
 import type { AppointmentCriteria } from './appointments.repository';
 import { type BookAppointmentCommand, BookingService } from './booking.service';
+import { CancellationService } from './cancellation.service';
 import { AppointmentIdParams } from './dto/appointment-id.params';
 import { type AppointmentResponse, toAppointmentResponse } from './dto/appointment.response';
 import { AppointmentListDoc, AppointmentResponseDoc } from './dto/appointment.response.doc';
 import { CreateAppointmentDto } from './dto/create-appointment.dto';
 import { ListAppointmentsQuery } from './dto/list-appointments.query';
 
-/** Appointments over HTTP: booking (FR-1) and reads (FR-4, FR-5). Thin: validate → one service call → map (ADR-0003). */
+/** Appointments over HTTP: booking (FR-1), reads (FR-4, FR-5) and cancel (FR-6). Thin: validate → one service call → map (ADR-0003). */
 @ApiTags('appointments')
 @Controller('appointments')
 export class AppointmentsController {
   constructor(
     private readonly booking: BookingService,
     private readonly queries: AppointmentQueryService,
+    private readonly cancellation: CancellationService,
   ) {}
 
   @Post()
@@ -105,6 +107,25 @@ export class AppointmentsController {
   async list(@Query() query: ListAppointmentsQuery): Promise<ListResponse<AppointmentResponse>> {
     const appointments = await this.queries.list(toCriteria(query));
     return toListResponse(appointments.map(toAppointmentResponse));
+  }
+
+  @Post(':id/cancel')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Cancel a confirmed appointment before it starts',
+    description:
+      'CONFIRMED → CANCELLED at most once, even under concurrent requests; frees the bay, technician and vehicle slot at once. ' +
+      'No request body (any body is ignored). An appointment both cancelled and started gets 409.',
+  })
+  @ApiOkResponse({ type: AppointmentResponseDoc })
+  @ApiProblemResponses(
+    { status: 400, codes: [E.VALIDATION_ERROR] },
+    { status: 404, codes: [E.APPOINTMENT_NOT_FOUND] },
+    { status: 409, codes: [E.APPOINTMENT_ALREADY_CANCELLED] },
+    { status: 422, codes: [E.APPOINTMENT_ALREADY_STARTED] },
+  )
+  async cancel(@Param() params: AppointmentIdParams): Promise<AppointmentResponse> {
+    return toAppointmentResponse(await this.cancellation.cancel(params.id));
   }
 
   @Get(':id')

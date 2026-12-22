@@ -59,6 +59,7 @@ describe('API docs (e2e, FR-10)', () => {
     expect(Object.keys(document.paths).sort()).toEqual([
       '/api/v1/appointments',
       '/api/v1/appointments/{id}',
+      '/api/v1/appointments/{id}/cancel',
       '/api/v1/customers',
       '/api/v1/dealerships',
       '/api/v1/service-types',
@@ -91,6 +92,22 @@ describe('API docs (e2e, FR-10)', () => {
     const operation = document.paths['/api/v1/appointments/{id}']?.get;
 
     expect(Object.keys(operation?.responses ?? {}).sort()).toEqual(['200', '400', '404', '500']);
+    expect(operation?.parameters).toEqual([
+      expect.objectContaining({ name: 'id', in: 'path', required: true }),
+    ]);
+  });
+
+  it('AC-20 AC-21 POST /api/v1/appointments/{id}/cancel documents the id path parameter, 200 and every problem status', () => {
+    const operation = document.paths['/api/v1/appointments/{id}/cancel']?.post;
+
+    expect(Object.keys(operation?.responses ?? {}).sort()).toEqual([
+      '200',
+      '400',
+      '404',
+      '409',
+      '422',
+      '500',
+    ]);
     expect(operation?.parameters).toEqual([
       expect.objectContaining({ name: 'id', in: 'path', required: true }),
     ]);
@@ -129,7 +146,7 @@ describe('API docs (e2e, FR-10)', () => {
   it('FR-9 every operation documents 500 INTERNAL_ERROR', () => {
     const operations = Object.values(document.paths).flatMap((path) => Object.values(path));
 
-    expect(operations.length).toBe(8);
+    expect(operations.length).toBe(9);
     for (const operation of operations) {
       expect(Object.keys(operation.responses)).toContain('500');
     }

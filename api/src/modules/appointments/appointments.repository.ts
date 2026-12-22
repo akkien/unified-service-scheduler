@@ -237,6 +237,19 @@ export class AppointmentsRepository {
     return rows.map(toView);
   }
 
+  /**
+   * FR-6: `CONFIRMED` → `CANCELLED` in one conditional statement (ADR-0003): the row changes only if it is still `CONFIRMED`
+   * and starts after `now` (ADR-0007). The row lock makes a concurrent second update re-check the condition and change
+   * nothing (AC-21). The partial exclusion constraints stop counting the row at once (AC-10). `true` when this call cancelled it.
+   */
+  async cancelAppointment(id: string, now: Date): Promise<boolean> {
+    const { count } = await this.prisma.appointment.updateMany({
+      where: { id, status: 'CONFIRMED', startAt: { gt: now } },
+      data: { status: 'CANCELLED', cancelledAt: now },
+    });
+    return count === 1;
+  }
+
   /** Inserts a `CONFIRMED` appointment; the exclusion constraints reject a concurrent overlap (ADR-0003). */
   insertAppointment(db: Db, appointment: NewAppointment): Promise<InsertedAppointment> {
     // Columns listed one by one: a spread would pass any extra property of the caller's object to Prisma.

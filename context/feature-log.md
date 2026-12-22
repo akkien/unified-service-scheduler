@@ -11,6 +11,14 @@ Feature Roadmap in [project-overview.md](project-overview.md).
 - **Tests:** <n> unit, <n> integration / e2e
 -->
 
+## demo-web (2026-12-23, stretch)
+
+- **Built:** `web/` React 19 + Vite + Tailwind v4 demo page (FR-8 selects, slots from FR-11, manual ISO field; appointment or problem panel,
+  network / non-JSON errors shown); CORS from `CORS_ORIGINS` (normalised, paths rejected); Compose `web` (nginx) under profile `demo`; CI job
+  `web`; ADR-0004 note on Tailwind
+- **ACs covered:** AC-27; spec §7 Security (CORS allow-list)
+- **Tests:** 10 web component / unit (Vitest); 6 new api unit (379 total), 3 new integration / e2e (252 total)
+
 ## availability-endpoint (2026-12-22, stretch)
 
 - **Built:** `GET /api/v1/availability?dealershipId&serviceTypeId&date` — local-date 15-min starts that pass booking's time policy and have a

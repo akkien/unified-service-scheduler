@@ -11,6 +11,15 @@ Feature Roadmap in [project-overview.md](project-overview.md).
 - **Tests:** <n> unit, <n> integration / e2e
 -->
 
+## booking-allocation (2026-12-22)
+
+- **Built:** `AppointmentsModule` with `BookingService` + `AppointmentsRepository` (Prisma only): FR-2 steps 3–6 once outside the transaction,
+  steps 7–9 + insert per attempt in a `READ COMMITTED` transaction, lowest-`code` free bay and qualified technician, bounded retry on exclusion
+  violations with the conflicting resource derived from the re-selection; 10 new domain errors; `toLocalTime` moved to `common/time`. No HTTP yet
+  (`booking-endpoint`)
+- **ACs covered:** AC-01, AC-02, AC-03, AC-05 – AC-09, AC-15, AC-16 (service level), plus AC-04, AC-10 at resource level; FR-2 steps 3–9, FR-3
+- **Tests:** 30 new unit (218 total), 35 new integration (109 total)
+
 ## scheduling-rules (2026-12-22)
 
 - **Built:** framework-free time rules in `modules/appointments/domain/`: half-open `Interval`, `fitsOpeningHours` (Luxon,

@@ -11,6 +11,14 @@ Feature Roadmap in [project-overview.md](project-overview.md).
 - **Tests:** <n> unit, <n> integration / e2e
 -->
 
+## constraint-error-mapping (2026-12-22)
+
+- **Built:** spike on how Prisma 7.10.1 + adapter-pg surfaces constraint violations (exclusion name only in message text);
+  `mapPrismaError()` → neutral `ConstraintViolation` (`overlap` + `dbMessage`, `unique` + `idempotency_key` target) from
+  structured fields only; ADR-0002 / ADR-0003 implementation notes; resource derivation moved to `booking-allocation` spec
+- **ACs covered:** AC-11, AC-17 (detection only; retry and replay come in `booking-allocation` / `idempotent-booking`)
+- **Tests:** 15 unit (77 total), 9 integration (54 total)
+
 ## database-schema (2026-12-22)
 
 - **Built:** Prisma 7.10.1 schema for all ERD tables (composite FKs for dealership scope); hand-written migration with

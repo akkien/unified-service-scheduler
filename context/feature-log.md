@@ -11,6 +11,14 @@ Feature Roadmap in [project-overview.md](project-overview.md).
 - **Tests:** <n> unit, <n> integration / e2e
 -->
 
+## http-foundation (2026-12-22)
+
+- **Built:** `X-Request-Id` correlation shared by response, pino JSON logs and error bodies; global `ValidationPipe`;
+  `DomainError` + RFC 9457 problem+json filter (`ROUTE_NOT_FOUND`, `INTERNAL_ERROR`); `/health/live`, stubbed
+  `/health/ready`; `/api/v1` prefix. Open: code for framework 4xx other than 400 / 404 (currently `VALIDATION_ERROR`)
+- **ACs covered:** AC-14, AC-23 (without `traceId`), AC-25 (liveness; readiness DB check in `database-schema`)
+- **Tests:** 22 unit (50 total), 16 e2e (17 integration total)
+
 ## api-scaffold (2026-12-22)
 
 - **Built:** NestJS 12 app in `api/` (strict TS, ESLint, Prettier); Zod env schema validated at startup via

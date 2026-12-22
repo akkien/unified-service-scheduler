@@ -85,10 +85,6 @@ describe('HTTP foundation (e2e)', () => {
     expect(res.body).toEqual({ status: 'ok' });
   });
 
-  it('AC-25 GET /health/ready returns 200 (stub until the database exists)', async () => {
-    await request(app.getHttpServer()).get('/health/ready').expect(200);
-  });
-
   it('ADR-0005 successful health checks write no request log but still get an X-Request-Id', async () => {
     const res = await request(app.getHttpServer()).get('/health/live').expect(200);
 

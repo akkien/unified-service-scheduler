@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Multi-stage build (spec §8): full deps to build, production deps only at runtime, non-root user.
-# Base: node:24-alpine (decision 2026-12-22). Add Alpine packages with `apk add --no-cache` when a feature needs them
-# (e.g. `openssl` for Prisma's query engine in `database-schema`).
+# Base: node:24-alpine (decision 2026-12-22). Add Alpine packages with `apk add --no-cache` when a feature needs them.
+# Prisma 7 needs no native query engine at runtime (driver adapter + query compiler).
 
 FROM node:24-alpine AS base
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
@@ -16,7 +16,18 @@ RUN --mount=type=cache,target=/root/.yarn/berry/cache \
 
 FROM deps AS build
 COPY . .
+# `yarn build` runs `prisma generate` first; the generated client is compiled into dist/.
 RUN yarn build
+
+# One-shot migration runner for Compose (`prisma migrate deploy`); dev deps include the Prisma CLI.
+FROM deps AS migrate
+COPY prisma ./prisma
+COPY prisma.config.ts ./
+# The CLI downloads its native schema engine (linux-musl) on first use; fetch it at build time, as root,
+# so the container can run as `node` (node_modules is root-owned).
+RUN node node_modules/prisma/build/index.js version
+USER node
+CMD ["node", "node_modules/prisma/build/index.js", "migrate", "deploy"]
 
 FROM base AS prod-deps
 COPY package.json yarn.lock .yarnrc.yml ./

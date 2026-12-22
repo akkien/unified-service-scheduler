@@ -2,6 +2,8 @@
 const shared = {
   moduleFileExtensions: ['ts', 'js', 'json'],
   testEnvironment: 'node',
+  // The generated Prisma client imports its own `.ts` files as `./x.js` (Node ESM style).
+  moduleNameMapper: { '^(\\.{1,2}/.*)\\.js$': '$1' },
   transform: { '^.+\\.ts$': ['ts-jest', { tsconfig: 'tsconfig.json' }] },
 };
 
@@ -16,6 +18,6 @@ export default {
       testMatch: ['**/*.int-spec.ts'],
     },
   ],
-  collectCoverageFrom: ['src/**/*.ts', '!src/main.ts', '!src/**/*.spec.ts'],
+  collectCoverageFrom: ['src/**/*.ts', '!src/main.ts', '!src/**/*.spec.ts', '!src/generated/**'],
   coverageDirectory: 'coverage',
 };

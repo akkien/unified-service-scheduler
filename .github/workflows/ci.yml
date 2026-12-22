@@ -30,6 +30,9 @@ jobs:
       - name: Install
         run: yarn install --immutable
 
+      - name: Generate Prisma client
+        run: yarn db:generate
+
       - name: Lint
         run: yarn lint
 
@@ -39,7 +42,7 @@ jobs:
       - name: Unit tests
         run: yarn test
 
-      - name: Integration tests (Testcontainers)
+      - name: Integration tests (Testcontainers; includes the migration drift check)
         run: yarn test:int
 
       - name: Build

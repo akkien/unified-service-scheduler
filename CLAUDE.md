@@ -18,14 +18,15 @@ Architecture: `docs/system-design.md`. Reference table: `context/project-overvie
 
 ## Commands
 
-> `yarn` commands run from `api/`, `docker compose` from the repo root. Everything exists except migrate and seed
-> (`database-schema`, `seed-data`) and the observability profile (`metrics`, `tracing`). Keep this block accurate.
+> `yarn` commands run from `api/`, `docker compose` from the repo root. Everything exists except seed (`seed-data`)
+> and the observability profile (`metrics`, `tracing`). Keep this block accurate.
 
-- **Full stack**: `cp .env.example .env && docker compose up --build` (api + postgres); `docker compose down -v` resets the DB;
+- **Full stack**: `cp .env.example .env && docker compose up --build` (postgres → migrate → api); `docker compose down -v` resets the DB;
   add `--profile observability` for prometheus + jaeger once added
 - **Infra only**: `docker compose up -d postgres`
-- **Install**: `cd api && yarn install --immutable`
-- **Migrate**: `yarn db:migrate` (prisma migrate dev)
+- **Install**: `cd api && yarn install --immutable && yarn db:generate` (Prisma client → `src/generated/prisma`, gitignored)
+- **Migrate**: `yarn db:migrate` (prisma migrate dev; new constraint SQL: `yarn prisma migrate dev --create-only --name <x>`, then edit);
+  `yarn db:deploy` applies migrations without prompts (Compose / CI)
 - **Seed**: `yarn db:seed` (deterministic IDs used by `docs/api/examples.http`)
 - **Dev server**: `yarn start:dev` (runs on `http://localhost:3000`)
 - **Unit tests**: `yarn test`

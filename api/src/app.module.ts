@@ -8,6 +8,7 @@ import { ProblemDetailsFilter } from './common/filters/problem-details.filter';
 import { createValidationPipe } from './common/validation/validation.pipe';
 import { HealthModule } from './modules/health/health.module';
 import { AppLoggerModule } from './observability/logger/logger.module';
+import { PrismaModule } from './prisma/prisma.module';
 
 export type AppModuleOptions = Pick<ConfigModuleOptions, 'ignoreEnvFile' | 'envFilePath'> & {
   /** Log destination; defaults to stdout. Tests pass an in-memory stream. */
@@ -33,6 +34,7 @@ export class AppModule {
         }),
         AppLoggerModule.forRoot(options.logDestination),
         ClockModule,
+        PrismaModule,
         HealthModule,
       ],
       providers: [

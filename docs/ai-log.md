@@ -18,6 +18,54 @@ and copied here by `/feature complete`; decisions outside a feature are written 
 **Verification performed:** <tests run, manual checks, docs consulted>
 -->
 
+## 2026-12-22 — Feature `database-schema`
+
+**Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → `review` (`reviewer` subagent) → `complete`.
+
+**Key prompts:**
+
+- Decisions on the AI's open questions: `appointment.status` as `text` + `CHECK` (not a Prisma enum), `503
+  DATABASE_UNAVAILABLE` for readiness, Prisma 7.10.1 stable (npm's `latest` tag pointed at an 8.0 release candidate).
+- "Why do we need a shadow database? Explain drift and how to solve it." — led to replacing the AI's
+  `SHADOW_DATABASE_URL` + Compose init script with a drift check that runs as a Testcontainers integration test.
+- Review follow-up: the engineer chose a server-side bound for the readiness ping and asked for stale commands to be
+  removed from ADR-0002 rather than annotated.
+
+**AI mistakes:**
+
+- What: Jest could not load the generated Prisma client (`./internal/class.js`). | Detected by: `yarn test`. | Fix:
+  `moduleNameMapper` strips `.js` from relative imports.
+- What: readiness ping kept running on the server after the client-side timeout. | Detected by: `reviewer`. | Fix: ping in
+  a transaction with transaction-local `statement_timeout`; e2e test proves it does not leak to pooled connections.
+- What: `isReachable` could reject when `$transaction` threw synchronously. | Detected by: unit test. | Fix: try / catch
+  inside an async ping.
+- What: `@types/pg` loosened to `^8` as a side effect of moving `pg`; "accepts" constraint tests had no assertion;
+  ADR-0002 still quoted removed Prisma flags; `src/generated` in the Docker build context. | Detected by: `reviewer`. |
+  Fix: all corrected.
+
+**Debugging:**
+
+- Symptom: Compose `migrate` exited 1, "Can't write to /app/node_modules/@prisma/engines". | Root cause: the Prisma CLI
+  downloads its native schema engine (linux-musl) on first use, not at `yarn install`; `node_modules` is root-owned and
+  the container runs as `node`. OpenSSL was present, so no `apk add` was needed. | How found: ran the container once as
+  root and listed `@prisma/engines`. | Fix: `prisma version` in the `migrate` build stage fetches the engine.
+
+**Rejected or changed proposals:**
+
+- Proposal: Prisma enum for `status`. | Decision: `text` + `CHECK`. | Reason: engineer's choice, matches the ERD.
+- Proposal: `SHADOW_DATABASE_URL` + init script. | Decision: Testcontainers drift test. | Reason: no new variable,
+  Compose change or CI step; runs in `yarn test:int`.
+
+**Existing test changed:** the http-foundation stub test `AC-25 GET /health/ready returns 200 (stub …)` was removed;
+real readiness behaviour (200 / 503 / live while DB down) is covered in `api/test/health.e2e.int-spec.ts`. Confirmed
+justified by `reviewer`.
+
+**Verification performed:** constraint tests on PostgreSQL 17 (AC-04, AC-07, AC-10, AC-11 DB part, checks, uniques);
+drift test proven to fail on an un-migrated schema change; Compose run (migrate exit 0 → api healthy; Postgres stopped →
+ready 503 in 0.33 s, live 200; restart → 200); `reviewer` APPROVED (0 BLOCKER / 0 MAJOR, 5 NITs fixed); `yarn lint`,
+`yarn typecheck`, Prettier, `yarn test` (62), `yarn test:int` (45), `yarn build`, `docker build` (runtime + migrate).
+New CI steps and the `migrate` service have not run on GitHub yet.
+
 ## 2026-12-22 — Feature `containerization`
 
 **Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → `complete`.

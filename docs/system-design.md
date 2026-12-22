@@ -293,8 +293,8 @@ erDiagram
 ```
 
 Integrity rules beyond the diagram (SQL in migrations, ADR-0002):
-- `CHECK (end_at > start_at)`; `CHECK (duration_minutes > 0)`; `CHECK (closes_at > opens_at)`.
-- Exclusion constraints on bay, technician and vehicle over `tstzrange(start_at, end_at, '[)')` where `status = 'CONFIRMED'` (ADR-0003).
+- `CHECK (end_at > start_at)`; `CHECK (duration_minutes > 0)`; `CHECK (closes_at > opens_at)`; `CHECK (status IN ('CONFIRMED', 'CANCELLED'))` (`status` is `text`, not a Postgres enum).
+- Exclusion constraints on bay, technician and vehicle over `tstzrange(start_at, end_at, '[)')` where `status = 'CONFIRMED'` (ADR-0003): `appointment_no_bay_overlap`, `appointment_no_technician_overlap`, `appointment_no_vehicle_overlap` (names are matched by the error mapping).
 - Composite FKs `(service_bay_id, dealership_id)` and `(technician_id, dealership_id)` → resources must belong to the appointment's dealership (AC-07) even if application code is wrong.
 - Index `(dealership_id, start_at)` for list queries.
 - `end_at` is stored (not derived) so the appointment keeps its duration if a service type's duration changes later.

@@ -80,6 +80,7 @@ All endpoints are under `/api/v1`, JSON in/out.
 | 409 | `VEHICLE_ALREADY_BOOKED`, `NO_BAY_AVAILABLE`, `NO_QUALIFIED_TECHNICIAN_AVAILABLE`, `CONCURRENT_BOOKING_CONFLICT`, `APPOINTMENT_ALREADY_CANCELLED` |
 | 422 | `VEHICLE_NOT_OWNED_BY_CUSTOMER`, `START_TIME_IN_PAST`, `START_TIME_TOO_FAR`, `START_TIME_NOT_ALIGNED`, `OUTSIDE_OPENING_HOURS`, `SERVICE_NOT_SUPPORTED_AT_DEALERSHIP`, `IDEMPOTENCY_KEY_REUSED`, `APPOINTMENT_ALREADY_STARTED` |
 | 500 | `INTERNAL_ERROR` |
+| 503 | `DATABASE_UNAVAILABLE` (`/health/ready` only) |
 
 ## 6. Acceptance criteria
 "Free" means: no `CONFIRMED` appointment whose `[start, end)` overlaps the requested `[start, end)`.
@@ -114,7 +115,7 @@ Default context unless stated: dealership D1 open Mon 08:00–18:00 local, servi
 - **AC-22 Reference data** — `GET /dealerships`, `/service-types`, `/customers` return seeded data with ids usable in FR-1.
 - **AC-23 Correlation** — every response carries `X-Request-Id` (echoes a valid inbound value — 1–128 characters of `[A-Za-z0-9._-]` — else generates a UUID); every log line for the request and every problem+json body contain the same `requestId`; log lines contain `traceId` when tracing is enabled.
 - **AC-24 Metrics** — `/metrics` exposes `http_server_request_duration_seconds` (method, route, status) and `booking_requests_total{outcome}` where `outcome` is `confirmed` or the error code; each booking request increments exactly one outcome.
-- **AC-25 Health** — `/health/live` → `200` while the process runs; `/health/ready` → `200` when DB reachable, `503` otherwise.
+- **AC-25 Health** — `/health/live` → `200` while the process runs; `/health/ready` → `200` when DB reachable, `503` problem+json `DATABASE_UNAVAILABLE` otherwise.
 
 ### Stretch
 - **AC-26 Availability** — for a seeded day, returned slots match what FR-1 would accept; slots blocked by busy bays/technicians or outside hours are absent.

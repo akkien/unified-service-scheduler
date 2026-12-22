@@ -224,6 +224,41 @@ describe('HTTP foundation (e2e)', () => {
     },
   );
 
+  describe('CORS (spec §7 Security, AC-27)', () => {
+    const ALLOWED = 'http://localhost:5173'; // CORS_ORIGINS default
+
+    it('AC-27 an allowed origin gets Access-Control-Allow-Origin and the exposed headers', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/health/live')
+        .set('Origin', ALLOWED)
+        .expect(200);
+
+      expect(res.headers['access-control-allow-origin']).toBe(ALLOWED);
+      expect(res.headers['access-control-expose-headers']).toMatch(/X-Request-Id/);
+    });
+
+    it('AC-27 a preflight for a JSON POST with Idempotency-Key from an allowed origin is answered', async () => {
+      const res = await request(app.getHttpServer())
+        .options('/api/v1/appointments')
+        .set('Origin', ALLOWED)
+        .set('Access-Control-Request-Method', 'POST')
+        .set('Access-Control-Request-Headers', 'content-type,idempotency-key')
+        .expect(204);
+
+      expect(res.headers['access-control-allow-origin']).toBe(ALLOWED);
+      expect(res.headers['access-control-allow-methods']).toMatch(/POST/);
+      expect(res.headers['access-control-allow-headers']?.toLowerCase()).toMatch(/idempotency-key/);
+    });
+
+    it('AC-27 another origin gets no Access-Control-Allow-Origin', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/health/live')
+        .set('Origin', 'https://evil.example.com');
+
+      expect(res.headers['access-control-allow-origin']).toBeUndefined();
+    });
+  });
+
   it('FR-9 unexpected error → 500 INTERNAL_ERROR with no stack trace or SQL', async () => {
     const res = await request(app.getHttpServer()).get('/api/v1/samples/boom').expect(500);
     const serialized = JSON.stringify(res.body);

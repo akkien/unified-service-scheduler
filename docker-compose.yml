@@ -47,6 +47,21 @@ services:
     init: true
     restart: unless-stopped
 
+  # Optional demo page (feature `demo-web`, spec AC-27): `docker compose --profile demo up --build`, then http://localhost:5173.
+  # The browser calls the API directly, so VITE_API_URL is the API's host URL and that origin must be in CORS_ORIGINS.
+  web:
+    profiles: [demo]
+    build:
+      context: ./web
+      args:
+        VITE_API_URL: http://localhost:${PORT:-3000}
+    ports:
+      - '${WEB_PORT:-5173}:80'
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
   # Observability (features `metrics`, `tracing`): `prometheus` and `jaeger` go here with `profiles: [observability]`.
 
 volumes:

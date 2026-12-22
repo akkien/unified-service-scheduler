@@ -50,7 +50,7 @@ docker compose up --build
 | `http://localhost:3000/metrics` | Prometheus metrics *(feature `metrics`, stretch)* |
 | `http://localhost:9090` | Prometheus *(feature `metrics`, stretch; `docker compose --profile observability up`)* |
 | `http://localhost:16686` | Jaeger traces *(feature `tracing`, stretch; same profile)* |
-| `http://localhost:5173` | React demo page *(feature `demo-web`, optional)* |
+| `http://localhost:5173` | React demo page *(stretch; `docker compose --profile demo up --build`)* |
 
 Migrations and the deterministic seed run on start (one-shot `migrate` service; the seed never touches appointments); then open
 `docs/api/examples.http` in VS Code (REST Client) or a JetBrains IDE and run the scenarios top to bottom (each request states its expected
@@ -70,6 +70,20 @@ yarn db:seed                    # reference data (idempotent)
 yarn start:dev
 ```
 
+## Demo page (optional)
+
+A single React + Vite page (Tailwind CSS) that books against the real API: pick dealership, service type, customer / vehicle, a date and a free
+slot (from `GET /api/v1/availability`), then see the confirmed appointment or the error `code` / `detail`. "Enter the start time manually"
+sends any string, to show validation and rule errors.
+
+```bash
+docker compose --profile demo up --build    # API + page on http://localhost:5173
+# or, with the API already running:
+cd web && yarn install --immutable && yarn dev
+```
+
+The browser calls the API directly: its origin must be in `CORS_ORIGINS` (default `http://localhost:5173`).
+
 ## Tests
 
 ```bash
@@ -78,6 +92,7 @@ yarn test        # unit tests (pure domain logic)
 yarn test:int    # integration + e2e + concurrency tests against real PostgreSQL (Testcontainers)
 yarn test path/to/file.spec.ts   # one unit test file (yarn test:int for test/ files)
 yarn lint && yarn typecheck
+cd ../web && yarn test && yarn lint && yarn typecheck   # demo page (component tests with Vitest)
 ```
 
 Test names start with the acceptance-criterion id they prove (e.g. `AC-11 …`); strategy in [ADR-0006](docs/adr/0006-testing-strategy.md).

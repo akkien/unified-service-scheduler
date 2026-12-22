@@ -1,5 +1,7 @@
 import type { HttpServer, INestApplication } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Logger } from 'nestjs-pino';
+import type { Env } from './common/config/env.schema';
 import { bookingOutcomeMiddleware } from './observability/booking-outcome/booking-outcome.middleware';
 
 export const API_PREFIX = 'api/v1';
@@ -12,6 +14,13 @@ export function configureApp(app: INestApplication): void {
   app.use(bookingOutcomeMiddleware(`/${API_PREFIX}/appointments`, logger));
   app.setGlobalPrefix(API_PREFIX, { exclude: ['health/live', 'health/ready'] });
   notFoundEverywhere(app);
+  // Only the configured origins (the demo page, AC-27); spec §7 Security. Exposed headers let the page read ids and the replay flag.
+  app.enableCors({
+    origin: app.get<ConfigService<Env, true>>(ConfigService).get('CORS_ORIGINS', { infer: true }),
+    methods: ['GET', 'POST'],
+    allowedHeaders: ['Content-Type', 'Idempotency-Key', 'X-Request-Id'],
+    exposedHeaders: ['Location', 'X-Request-Id', 'Idempotent-Replayed'],
+  });
 }
 
 /**

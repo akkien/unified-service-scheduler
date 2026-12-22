@@ -110,6 +110,24 @@ describe('envSchema', () => {
     expect(env.CORS_ORIGINS).toEqual(['http://localhost:5173', 'https://demo.example.com']);
   });
 
+  it.each([
+    ['a trailing slash', 'http://localhost:5173/'],
+    ['upper case', 'HTTP://LOCALHOST:5173'],
+    ['no trailing slash', 'http://localhost:5173'],
+  ])('AC-27 normalises a CORS origin with %s to the browser Origin form', (_, value) => {
+    expect(envSchema.parse({ ...EXAMPLE_ENV, CORS_ORIGINS: value }).CORS_ORIGINS).toEqual([
+      'http://localhost:5173',
+    ]);
+  });
+
+  it.each([
+    'http://localhost:5173/app',
+    'http://localhost:5173/?x=1',
+    'http://localhost:5173/#top',
+  ])('AC-27 rejects CORS_ORIGINS=%s: an origin has no path, query or fragment', (value) => {
+    expect(failingKeys({ ...EXAMPLE_ENV, CORS_ORIGINS: value })).toEqual(['CORS_ORIGINS']);
+  });
+
   it('rejects a missing DATABASE_URL', () => {
     expect(failingKeys({ ...EXAMPLE_ENV, DATABASE_URL: undefined })).toEqual(['DATABASE_URL']);
   });

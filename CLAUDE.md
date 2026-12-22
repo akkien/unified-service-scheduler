@@ -35,6 +35,8 @@ Architecture: `docs/system-design.md`. Reference table: `context/project-overvie
   (not bare `yarn jest`: the scripts set `NODE_OPTIONS=--experimental-vm-modules`, which Jest needs to load the ESM-only NestJS 12 packages)
 - **Lint / typecheck**: `yarn lint` / `yarn typecheck`
 - **Build**: `yarn build`
+- **Demo page** (`web/`, run from `web/`): `yarn install --immutable`, `yarn dev` (http://localhost:5173), `yarn test`, `yarn lint`, `yarn typecheck`,
+  `yarn build`; in Compose: `docker compose --profile demo up --build`
 
 ## Workflow
 

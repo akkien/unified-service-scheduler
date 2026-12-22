@@ -7,7 +7,24 @@ const nonNegativeInt = z.coerce.number().int().nonnegative();
 const divisorOf60 = positiveInt.refine((minutes) => 60 % minutes === 0, {
   error: 'must divide 60 (1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30 or 60)',
 });
-const commaSeparatedUrls = z
+/**
+ * A browser `Origin` is `scheme://host[:port]` — never a path, query or fragment, never a trailing slash. Values are normalised to that form
+ * (`http://localhost:5173/` and `HTTP://LOCALHOST:5173` both become `http://localhost:5173`, which CORS compares exactly); a value with a
+ * path, query or fragment is a misconfiguration and fails at startup instead of silently blocking the page (spec §7 Security).
+ */
+const origin = z
+  .url()
+  .refine(
+    (value) => {
+      // Zod 4 still runs refinements after z.url() failed; that value is already reported.
+      if (!URL.canParse(value)) return true;
+      const url = new URL(value);
+      return url.pathname === '/' && url.search === '' && url.hash === '';
+    },
+    { error: 'must be an origin like http://localhost:5173 (no path, query or fragment)' },
+  )
+  .transform((value) => new URL(value).origin);
+const commaSeparatedOrigins = z
   .string()
   .transform((value) =>
     value
@@ -15,7 +32,7 @@ const commaSeparatedUrls = z
       .map((item) => item.trim())
       .filter(Boolean),
   )
-  .pipe(z.array(z.url()));
+  .pipe(z.array(origin));
 
 /**
  * Every key in `.env.example`, validated at startup (spec A-20). Non-secret keys default to the
@@ -26,7 +43,7 @@ export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: port.default(3000),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
-  CORS_ORIGINS: commaSeparatedUrls.default(['http://localhost:5173']),
+  CORS_ORIGINS: commaSeparatedOrigins.default(['http://localhost:5173']),
 
   POSTGRES_USER: z.string().min(1).optional(),
   POSTGRES_PASSWORD: z.string().min(1).optional(),

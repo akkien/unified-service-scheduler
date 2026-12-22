@@ -22,3 +22,9 @@ demos need a convincing walkthrough.
 - + Effort goes to the layer in scope; the API contract is always in sync with code.
 - + React page, if built, stays tiny and talks to the real API (needs CORS origin config).
 - − If time runs out, the demo uses Swagger UI and the `.http` file.
+
+## Implementation note (2026-12-22)
+
+Decision unchanged. The demo page (`demo-web`) is styled with Tailwind CSS (engineer's choice): a utility CSS framework compiled at build time
+through its first-party Vite plugin, not a component library or design system, so the page still has no design system, routing or state
+library. Its start-time picker uses the stretch availability endpoint (FR-11), so the page needs no time-zone maths.

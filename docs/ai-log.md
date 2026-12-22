@@ -18,6 +18,46 @@ and copied here by `/feature complete`; decisions outside a feature are written 
 **Verification performed:** <tests run, manual checks, docs consulted>
 -->
 
+## 2026-12-23 — Feature `demo-web` (stretch)
+
+**Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → browser check (Playwright) → `review` (reviewer subagent, changes
+requested) → fixes → `complete`.
+
+**Key prompts:**
+
+- "Use Tailwind CSS for the UI; the rest as proposed" — dependencies approved (React, Vite, Vitest, Testing Library, jsdom, minimal ESLint)
+  plus Tailwind v4 via `@tailwindcss/vite`; ADR-0004 implementation note (a utility CSS framework, not a design system). Compose `web` under
+  the profile `demo`; start time picked from the availability endpoint, plus a manual ISO field to demo errors.
+- "Fix the MAJOR first; NITs 1, 2, 4 as proposed" / "NIT 3 as proposed (accept both forms, reject paths); NIT 5 keep as is (low real risk)".
+
+**AI mistakes:**
+
+- What: `yarn add typescript` took 7.1, outside `typescript-eslint`'s range. | Detected by: Yarn peer warning. | Fix: `~6.0.3` like `api/`.
+- What: `@testing-library/dom` (required peer) was missing from the approved list. | Detected by: Yarn peer warning. | Fix: added, recorded.
+- What: component tests written after the page; the first version forgot `render(<App />)`. | Detected by: the test run. | Fix: mutation
+  checks (dropping the error `code` or the slot refresh fails tests).
+- What: network failures and non-JSON error bodies were re-thrown from `submit` (nothing shown) while the previous "Booked" panel stayed
+  visible. | Detected by: reviewer subagent (MAJOR). | Fix: clear the old result, show `NETWORK_ERROR` / `UNEXPECTED_RESPONSE`; tests first.
+- What (review NITs): availability errors shown as "No free slot"; stale slots after a new choice; ICU-dependent date assertion; `CORS_ORIGINS`
+  with a trailing slash never matched a browser `Origin`. | Detected by: reviewer subagent. | Fix: as proposed; Zod 4 runs `refine` after a
+  failed `z.url()`, caught by an existing test and guarded with `URL.canParse`.
+
+**Debugging:**
+
+- Symptom: `CORS_ORIGINS` had been validated since `api-scaffold` but the page would be blocked. | Root cause: `enableCors` was never
+  called. | How found: planning this feature. | Fix: CORS from `CORS_ORIGINS` in `configureApp` (GET / POST, `Idempotency-Key` allowed, ids
+  and the replay flag exposed); e2e tests first.
+
+**Rejected or changed proposals:**
+
+- Proposal (review NIT 5): run nginx unprivileged on 8080 and build the `web` image in CI. | Decision: keep as is. | Reason: engineer — low
+  real risk for a local, static, profile-gated demo page.
+
+**Verification performed:** `api/`: lint, typecheck, Prettier, unit (379), integration (252), build; `web/`: install `--immutable`, lint,
+typecheck, Vitest (10), build; browser check with Playwright on a fresh `demo`-profile stack (reference data via CORS, 37 slots, booking
+BAY-01 / TECH-01, `409 VEHICLE_ALREADY_BOOKED`, `400 VALIDATION_ERROR` with the field error), which found the stale slot list (fixed).
+Note: `web/src/time.test.ts` and an edit of `time.ts` were added by the engineer during the review.
+
 ## 2026-12-22 — Feature `availability-endpoint` (stretch)
 
 **Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → `complete` (no reviewer run).

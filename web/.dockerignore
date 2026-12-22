@@ -1,0 +1,7 @@
+# Build context is web/ — keep host artefacts and env files out of the image.
+node_modules
+dist
+coverage
+.env
+.env.*
+!.env.example

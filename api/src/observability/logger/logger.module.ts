@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { type DynamicModule, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { LoggerModule, type Params } from 'nestjs-pino';
-import type { DestinationStream } from 'pino';
+import type { DestinationStream, LevelWithSilent } from 'pino';
 import { REQUEST_ID_HEADER, resolveRequestId } from '../../common/correlation';
 import type { Env } from '../../common/config/env.schema';
 
@@ -11,6 +11,20 @@ export function assignRequestId(req: IncomingMessage, res: ServerResponse): stri
   const id = resolveRequestId(req.headers[REQUEST_ID_HEADER.toLowerCase()]);
   res.setHeader(REQUEST_ID_HEADER, id);
   return id;
+}
+
+const HEALTH_PATH = /^\/health\//;
+
+/**
+ * Level of the automatic "request completed" line, decided when the response finishes. Successful `/health/*`
+ * probes (Docker / orchestrator, every few seconds) are silenced; a failing probe is still logged.
+ */
+export function requestLogLevel(
+  req: Pick<IncomingMessage, 'url'>,
+  res: Pick<ServerResponse, 'statusCode'>,
+): LevelWithSilent {
+  const isHealthCheck = HEALTH_PATH.test(req.url ?? '');
+  return isHealthCheck && res.statusCode < 400 ? 'silent' : 'info';
 }
 
 /**
@@ -30,6 +44,7 @@ export class AppLoggerModule {
               level: config.get('LOG_LEVEL', { infer: true }),
               stream: destination,
               genReqId: assignRequestId,
+              customLogLevel: requestLogLevel,
               quietReqLogger: true,
               customAttributeKeys: { reqId: 'requestId' },
               serializers: {

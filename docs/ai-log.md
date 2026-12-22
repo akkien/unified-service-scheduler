@@ -18,6 +18,37 @@ and copied here by `/feature complete`; decisions outside a feature are written 
 **Verification performed:** <tests run, manual checks, docs consulted>
 -->
 
+## 2026-12-22 — Feature `containerization`
+
+**Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → `complete`.
+
+**Key prompts:**
+
+- Decisions on the AI's open questions: base image `node:24-alpine` ("install missing packages later"), CI `compose-smoke`
+  job, `postgres` port published, `api/.dockerignore` (feature spec path corrected).
+- "Stop logging `/health/*`" — after the AI pointed out the Docker healthcheck wrote a log line every 10 s.
+
+**AI mistakes:**
+
+- What: plan expected exit code 0 on `docker compose stop api`; actual 143. | Detected by: manual Compose run. | Fix: none
+  needed — Nest's shutdown hooks close the app, then re-raise SIGTERM (graceful; 137 would be a forced kill); plan corrected.
+- What: test fakes cast to `IncomingMessage` / `ServerResponse`. | Detected by: `yarn lint`
+  (`no-unsafe-class-instance-assignment`). | Fix: `requestLogLevel` takes `Pick<…, 'url'>` / `Pick<…, 'statusCode'>`.
+
+**Rejected or changed proposals:**
+
+- Proposal: `node:24-bookworm-slim` (glibc / OpenSSL for Prisma). | Decision: `node:24-alpine`. | Reason: engineer's
+  choice, smaller image; Alpine packages (e.g. `openssl`) added when a feature needs them.
+- Proposal (AI, own design choice): silence health logs with pino-http `autoLogging.ignore`. | Decision: `customLogLevel`.
+  | Reason: `ignore` is decided at request start and would also hide a failing readiness probe (`503`); `customLogLevel`
+  runs at response finish, so only successful probes are silenced.
+
+**Verification performed:** clean clone → `cp .env.example .env && docker compose up --build -d --wait` → both services
+healthy; `/health/live`, `/health/ready` `200` with `X-Request-Id` (inbound value echoed); unknown route `404
+ROUTE_NOT_FOUND`; JSON logs with `requestId`; container user `node`; image 207 MB without dev dependencies; graceful stop
+(143). `yarn lint`, `yarn typecheck`, Prettier, `yarn test` (57), `yarn test:int` (18), `yarn build`, `docker build`.
+`compose-smoke` CI job not yet run on GitHub (first run on this push).
+
 ## 2026-12-22 — Feature `http-foundation`
 
 **Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → `complete`; `refactor-scanner` subagent on `api/src/common`.

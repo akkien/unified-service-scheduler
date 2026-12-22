@@ -89,6 +89,13 @@ describe('HTTP foundation (e2e)', () => {
     await request(app.getHttpServer()).get('/health/ready').expect(200);
   });
 
+  it('ADR-0005 successful health checks write no request log but still get an X-Request-Id', async () => {
+    const res = await request(app.getHttpServer()).get('/health/live').expect(200);
+
+    expect(res.headers['x-request-id']).toMatch(UUID);
+    expect(logLines).toEqual([]);
+  });
+
   it('FR-10 health endpoints are not versioned under /api/v1', async () => {
     await request(app.getHttpServer()).get('/api/v1/health/live').expect(404);
   });

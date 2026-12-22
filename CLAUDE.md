@@ -18,10 +18,11 @@ Architecture: `docs/system-design.md`. Reference table: `context/project-overvie
 
 ## Commands
 
-> Run from `api/`. Exist now: install, dev server, tests, lint, typecheck, build (`api-scaffold`). Docker, migrate and seed
-> arrive with `containerization`, `database-schema` and `seed-data`. Keep this block accurate.
+> `yarn` commands run from `api/`, `docker compose` from the repo root. Everything exists except migrate and seed
+> (`database-schema`, `seed-data`) and the observability profile (`metrics`, `tracing`). Keep this block accurate.
 
-- **Full stack**: `docker compose up --build` (api + postgres); add `--profile observability` for prometheus + jaeger once added
+- **Full stack**: `cp .env.example .env && docker compose up --build` (api + postgres); `docker compose down -v` resets the DB;
+  add `--profile observability` for prometheus + jaeger once added
 - **Infra only**: `docker compose up -d postgres`
 - **Install**: `cd api && yarn install --immutable`
 - **Migrate**: `yarn db:migrate` (prisma migrate dev)

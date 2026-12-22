@@ -1,0 +1,38 @@
+# syntax=docker/dockerfile:1
+# Multi-stage build (spec §8): full deps to build, production deps only at runtime, non-root user.
+# Base: node:24-alpine (decision 2026-12-22). Add Alpine packages with `apk add --no-cache` when a feature needs them
+# (e.g. `openssl` for Prisma's query engine in `database-schema`).
+
+FROM node:24-alpine AS base
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN corepack enable
+WORKDIR /app
+
+# Manifests first: these layers stay cached until the lockfile changes.
+FROM base AS deps
+COPY package.json yarn.lock .yarnrc.yml ./
+RUN --mount=type=cache,target=/root/.yarn/berry/cache \
+    yarn install --immutable
+
+FROM deps AS build
+COPY . .
+RUN yarn build
+
+FROM base AS prod-deps
+COPY package.json yarn.lock .yarnrc.yml ./
+RUN --mount=type=cache,target=/root/.yarn/berry/cache \
+    yarn workspaces focus --all --production
+
+FROM node:24-alpine AS runtime
+ENV NODE_ENV=production \
+    PORT=3000
+WORKDIR /app
+COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
+COPY --from=build --chown=node:node /app/dist ./dist
+COPY --chown=node:node package.json ./
+USER node
+EXPOSE 3000
+HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:' + (process.env.PORT ?? 3000) + '/health/live').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+# Exec form: node is PID 1's child under `init: true` and receives SIGTERM → Nest enableShutdownHooks.
+CMD ["node", "dist/main"]

@@ -18,7 +18,7 @@ Package the API with Docker and run the stack with Docker Compose so a reviewer 
 
 ## Notes
 
-- Files: `api/Dockerfile`, `.dockerignore`, `docker-compose.yml`
+- Files: `api/Dockerfile`, `api/.dockerignore` (build context is `api/`), `docker-compose.yml`
 - Dockerfile: `corepack enable` then `yarn install --immutable`; copy `package.json`, `yarn.lock`, `.yarnrc.yml` first for layer caching; runtime stage installs production deps only (`yarn workspaces focus --production`)
 - Update the Commands block in `CLAUDE.md` and the README run sections; remove "Phase"/feature markers that are now true
 - Done when: clean clone → `cp .env.example .env && docker compose up --build` → `/health/live` = 200

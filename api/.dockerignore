@@ -1,0 +1,20 @@
+# Build context is api/ — keep host artefacts, tests and secrets out of the image.
+node_modules
+dist
+coverage
+test
+**/*.spec.ts
+.env
+.env.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+.git
+.vscode
+.idea
+.DS_Store
+npm-debug.log*
+yarn-error.log
+Dockerfile
+.dockerignore

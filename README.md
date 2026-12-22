@@ -35,7 +35,7 @@ concurrent requests by PostgreSQL exclusion constraints.
   pinned by the `packageManager` field in `api/package.json`.
 - Integration tests use Testcontainers → Docker must be running.
 
-## Quick start *(feature `containerization`)*
+## Quick start
 
 ```bash
 cp .env.example .env
@@ -44,27 +44,30 @@ docker compose up --build
 
 | URL | What |
 | --- | --- |
-| `http://localhost:3000/docs` | Swagger UI (OpenAPI) |
-| `http://localhost:3000/health/ready` | Readiness |
+| `http://localhost:3000/health/live` | Liveness |
+| `http://localhost:3000/health/ready` | Readiness *(database check: feature `database-schema`)* |
+| `http://localhost:3000/docs` | Swagger UI (OpenAPI) *(feature `api-docs-harness`)* |
 | `http://localhost:3000/metrics` | Prometheus metrics *(feature `metrics`)* |
 | `http://localhost:9090` | Prometheus *(feature `metrics`; `docker compose --profile observability up`)* |
 | `http://localhost:16686` | Jaeger traces *(feature `tracing`, stretch; same profile)* |
 | `http://localhost:5173` | React demo page *(feature `demo-web`, optional)* |
 
-Migrations and the deterministic seed run on start; then open `docs/api/examples.http` in VS Code (REST Client) or a JetBrains IDE and run the scenarios top to bottom.
+Migrations and the deterministic seed run on start *(features `database-schema`, `seed-data`)*; then open
+`docs/api/examples.http` in VS Code (REST Client) or a JetBrains IDE and run the scenarios top to bottom.
+`docker compose down -v` stops the stack and deletes the database volume.
 
-## Local development *(feature `api-scaffold`)*
+## Local development
 
 ```bash
-docker compose up -d postgres
+docker compose up -d postgres   # PostgreSQL 17 on localhost:${POSTGRES_PORT:-5432}
 cd api
 yarn install --immutable
-yarn db:migrate
-yarn db:seed
+yarn db:migrate                 # feature `database-schema`
+yarn db:seed                    # feature `seed-data`
 yarn start:dev
 ```
 
-## Tests *(feature `api-scaffold`)*
+## Tests
 
 ```bash
 cd api

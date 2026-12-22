@@ -1,0 +1,43 @@
+# Local stack (spec §8): `cp .env.example .env && docker compose up --build`.
+# Default services: api + postgres. Prometheus / Jaeger join later under `profiles: [observability]` (ADR-0005).
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  # Migrations (feature `database-schema`): add a one-shot `migrate` service running `prisma migrate deploy`
+  # and make `api` depend on it with `condition: service_completed_successfully` (spec §7 Reliability).
+
+  api:
+    build: ./api
+    env_file: .env
+    environment:
+      # .env points DATABASE_URL at localhost for local development; inside Compose the host is `postgres`.
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public
+      PORT: 3000
+    ports:
+      - '${PORT:-3000}:3000'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    init: true
+    restart: unless-stopped
+
+  # Observability (features `metrics`, `tracing`): `prometheus` and `jaeger` go here with `profiles: [observability]`.
+
+volumes:
+  pgdata:

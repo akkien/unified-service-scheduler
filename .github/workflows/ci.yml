@@ -44,3 +44,28 @@ jobs:
 
       - name: Build
         run: yarn build
+
+  compose-smoke:
+    # Builds the real image and stack (spec §8): catches Dockerfile / Compose breakage the api job never sees.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Start stack
+        run: |
+          cp .env.example .env
+          docker compose up --build --detach --wait --wait-timeout 120
+
+      - name: Health checks (AC-25)
+        run: |
+          curl -fsS http://localhost:3000/health/live
+          curl -fsS http://localhost:3000/health/ready
+
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs
+
+      - name: Tear down
+        if: always()
+        run: docker compose down --volumes

@@ -28,3 +28,10 @@ with a path to production tooling.
 Delivery order only, decision unchanged: logs and `/metrics` ship with the core features; tracing is a stretch
 feature (roadmap #17). The Prometheus and Jaeger containers run under the Compose profile `observability`
 (`docker compose --profile observability up`), so the default stack is `api` + `postgres`.
+
+## Implementation note (2026-12-22)
+
+Delivery order changed again, decision unchanged (engineer): the one-per-request `booking.outcome` log ships with the core features
+(roadmap #15 `booking-outcome-log`, spec AC-28); `/metrics`, the counters and the Prometheus container move to the stretch feature `metrics`
+(roadmap #17, spec AC-24), next to `tracing`. The log needs no new dependency, and its "record when the response finishes" design is the
+one the metrics will reuse for `booking_requests_total`.

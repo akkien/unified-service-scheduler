@@ -104,7 +104,7 @@ Runtime topology in Docker Compose: `api`, `postgres`; `prometheus` and `jaeger`
 6. Domain time policy computes `end = start + duration` and validates past / lead time / horizon / alignment / opening hours in local time (`422`).
 7. Checks the dealership has any qualified technician (`422`).
 8. Inside a transaction: take the dealership and vehicle advisory locks (ADR-0009), look the idempotency key up again (a concurrent twin with the same key holds the same locks, so it has committed by now and is replayed instead of failing the vehicle check), then the vehicle overlap check, select free bays and free qualified technicians (ordered by `code`), insert the appointment with the first pair. The DB exclusion constraints remain the final guard; on `23P01` the attempt is retried (section 8).
-9. Commit → `201` + `Location`; metrics `booking_requests_total{outcome}` and a structured outcome log are emitted.
+9. Commit → `201` + `Location`; one structured `booking.outcome` log line is emitted for every booking response, success or error (spec AC-28); `booking_requests_total{outcome}` once metrics ship (stretch).
 
 The evaluation order is defined once in spec FR-2.
 
@@ -185,10 +185,12 @@ sequenceDiagram
 Goal: for any booking, answer *what happened, why, and how long it took* — and see trends (conflict rate, latency).
 
 **Logging** — JSON lines to stdout (pino). Every line has `level`, `time`, `requestId`, `traceId`, `spanId`, `context`.
-Each booking emits exactly one outcome log: `{ event: "booking.outcome", outcome, dealershipId, serviceTypeId, attempts, durationMs }`.
+Each booking request emits exactly one outcome log, written when the response finishes so that errors raised before the controller
+(malformed JSON, validation) are included: `{ event: "booking.outcome", outcome, dealershipId, serviceTypeId, attempts, durationMs, requestId }`,
+`outcome` = `confirmed`, `replayed` or the error code (spec AC-28).
 Errors log `code` and (for 5xx) the stack; request bodies and customer details are not logged. `LOG_LEVEL` is configurable.
 
-**Metrics** (`/metrics`, Prometheus):
+**Metrics** *(stretch, spec AC-24)* (`/metrics`, Prometheus):
 | Metric | Type | Labels | Use |
 |---|---|---|---|
 | `http_server_request_duration_seconds` | histogram | method, route, status | RED: rate, errors, latency (p95 target, spec §7) |

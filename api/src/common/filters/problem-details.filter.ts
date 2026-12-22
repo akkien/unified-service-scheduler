@@ -15,6 +15,7 @@ import {
   type ProblemDetails,
   ValidationFailedError,
 } from '../errors';
+import { recordProblemCode } from './problem-code';
 
 interface Mapped {
   status: number;
@@ -45,6 +46,7 @@ export class ProblemDetailsFilter implements ExceptionFilter {
       ...(exception instanceof ValidationFailedError ? { errors: exception.errors } : {}),
     };
 
+    recordProblemCode(response, code);
     response.statusCode = status;
     response.setHeader('Content-Type', 'application/problem+json');
     response.end(JSON.stringify(body));

@@ -23,7 +23,7 @@ Full goal, users and user stories: [docs/spec.md §1–§3](../docs/spec.md).
 - class-validator / class-transformer, `@nestjs/swagger` (OpenAPI at `/docs`); Zod for env validation (`@nestjs/config` `validationSchema`).
 - Luxon for time-zone maths (ADR-0007).
 - Jest + Supertest + Testcontainers (ADR-0006).
-- nestjs-pino, prom-client, OpenTelemetry → Jaeger (ADR-0005; tracing is a stretch feature).
+- nestjs-pino, prom-client, OpenTelemetry → Jaeger (ADR-0005; metrics and tracing are stretch features).
 - Docker Compose, GitHub Actions.
 
 Justifications: [docs/system-design.md §4](../docs/system-design.md).
@@ -79,9 +79,10 @@ Completed features are recorded in `context/feature-log.md`.
 | 12 | `appointment-queries` | AC-18, AC-19 | 0007 |
 | 13 | `appointment-cancellation` | AC-10, AC-20, AC-21 | 0003, 0007 |
 | 14 | `idempotent-booking` | AC-17 | 0008 |
-| 15 | `metrics` | AC-24 | 0005 |
+| 15 | `booking-outcome-log` | AC-28 | 0005 |
 | 16 | `api-docs-harness` | — (supports all) | 0004 |
-| 17 | `tracing` *(stretch)* | AC-23 | 0005 |
-| 18 | `availability-endpoint` *(stretch)* | AC-26 | 0007 |
-| 19 | `demo-web` *(stretch)* | AC-27 | 0004 |
-| 20 | `release-readiness` | — | — |
+| 17 | `metrics` *(stretch)* | AC-24 | 0005 |
+| 18 | `tracing` *(stretch)* | AC-23 | 0005 |
+| 19 | `availability-endpoint` *(stretch)* | AC-26 | 0007 |
+| 20 | `demo-web` *(stretch)* | AC-27 | 0004 |
+| 21 | `release-readiness` | — | — |

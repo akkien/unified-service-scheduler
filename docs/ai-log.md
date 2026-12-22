@@ -18,6 +18,35 @@ and copied here by `/feature complete`; decisions outside a feature are written 
 **Verification performed:** <tests run, manual checks, docs consulted>
 -->
 
+## 2026-12-22 — Feature `booking-outcome-log` (split from `metrics`)
+
+**Tool / mode:** Claude Code (VS Code), `/feature load metrics` → scope change → load + start in one step → `complete` (no reviewer run).
+
+**Key prompts:**
+
+- "Can this feature be stretch and done last?" — the AI listed what treats metrics as core (AC-24, FR-10, ADR-0005 note, roadmap) and offered A
+  (all stretch) or B (split). Decision: B — the per-request `booking.outcome` log is core (new AC-28, roadmap #15); `/metrics`, counters and
+  Prometheus are the stretch feature `metrics` (roadmap #17, before `tracing`). Spec, roadmap, ADR-0005 implementation note, system-design,
+  README and feature specs updated.
+- "Update the docs and do the booking.outcome log now" — the two metrics questions that shape the log were taken as recommended (a replay logs
+  `replayed`; every booking response is logged, incl. `400` / `500`) and recorded in AC-28.
+
+**AI mistakes:**
+
+- What: the fallback logger call lost its message (nestjs-pino's `Logger` treats the last argument as the context). | Detected by: the
+  malformed-JSON e2e case. | Fix: context passed as a third argument.
+- What: relied on pino-http's typing of `req.log` as always present; it is absent when the body parser rejects the request first. | Detected
+  by: `yarn lint`. | Fix: a type that admits its absence.
+- What: the e2e test was written after the middleware (unit tests were first and seen failing). | Detected by: AI self-check. | Fix: noted.
+
+**Rejected or changed proposals:**
+
+- Proposal: ship `metrics` (prom-client, Prometheus) as roadmap #15. | Decision: split; log now, metrics stretch. | Reason: engineer —
+  metrics infrastructure can wait; the log already answers "why was this booking rejected".
+
+**Verification performed:** `yarn lint`, `yarn typecheck`, Prettier check, `yarn test` (353), `yarn test:int` (227), `yarn build`. Not
+verified: whether malformed JSON on other routes returns `X-Request-Id` (pino-http runs after the body parser) — open observation.
+
 ## 2026-12-22 — Feature `idempotent-booking`
 
 **Tool / mode:** Claude Code (VS Code), `/feature load` (spec questions) → `start` → `review` (reviewer subagent, approve with nits) → fixes →

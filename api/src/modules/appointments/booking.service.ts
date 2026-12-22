@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { CLOCK, type Clock } from '../../common/clock';
 import type { Env } from '../../common/config/env.schema';
+import { recordBookingAttempt } from '../../observability/booking-outcome/booking-attempts';
 import { mapPrismaError } from '../../prisma/map-prisma-error';
 import {
   AppointmentsRepository,
@@ -149,6 +150,7 @@ export class BookingService {
       let chosen: Resources | undefined;
       try {
         return await this.repository.withTransaction(async (tx) => {
+          recordBookingAttempt(); // `attempts` of the booking outcome log (spec AC-28)
           const { command, interval, dealership } = allocation;
           await this.repository.lockForBooking(tx, dealership.id, command.vehicleId);
           // A twin request with the same key and body holds the same locks, so it committed before we got here: replay it

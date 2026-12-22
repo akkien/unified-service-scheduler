@@ -5,6 +5,7 @@ import type { Env } from '../../common/config/env.schema';
 import { Prisma } from '../../generated/prisma/client';
 import type { AppointmentsRepository, InsertedAppointment } from './appointments.repository';
 import type { AppointmentView, AssignedResource } from './appointment-view';
+import { runWithBookingAttempts } from '../../observability/booking-outcome/booking-attempts';
 import { BookingService } from './booking.service';
 
 /**
@@ -210,6 +211,20 @@ describe('BookingService retry loop', () => {
     });
     expect(repo.lockForBooking).toHaveBeenCalledTimes(1);
     expect(repo.insertAppointment).not.toHaveBeenCalled();
+  });
+
+  it('AC-28 records one attempt per allocation transaction for the booking outcome log', async () => {
+    repo.findFirstFreeBay.mockResolvedValueOnce(BAY_1).mockResolvedValue(BAY_2);
+    repo.insertAppointment
+      .mockRejectedValueOnce(overlapError())
+      .mockResolvedValueOnce(insertedRow(BAY_2));
+
+    const attempts = await runWithBookingAttempts(async (read) => {
+      await service.book(COMMAND);
+      return read();
+    });
+
+    expect(attempts).toBe(2);
   });
 
   describe('Idempotency-Key (FR-2 step 2, FR-7, ADR-0008)', () => {

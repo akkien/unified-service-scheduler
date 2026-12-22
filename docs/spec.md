@@ -69,7 +69,7 @@ All endpoints are under `/api/v1`, JSON in/out. List endpoints (FR-5, FR-8) retu
 - **FR-7 Idempotency** — key unseen → process normally and store key + SHA-256 of the request body on the created appointment. The body is hashed as received: the parsed JSON re-serialised compactly, so whitespace does not matter but field order and values do (a retry with reordered fields or a reformatted value counts as a different body). Key seen with same body hash → return the stored appointment with `201` and header `Idempotent-Replayed: true` (even if since cancelled). Key seen with a different hash → `422 IDEMPOTENCY_KEY_REUSED`. Failed requests (4xx) do not store the key.
 - **FR-8 Reference data (read-only)** — `GET /dealerships` (incl. time zone, opening hours as `{ weekday (ISO 1–7), opensAt, closesAt }` in local `HH:mm`; closed days absent), `GET /service-types`, `GET /customers` (incl. vehicles; no email — no authentication in this release, A-02). Used by the demo client.
 - **FR-9 Error model** — all errors are RFC 9457 `application/problem+json`: `type`, `title`, `status`, `detail`, `code` (catalogue below), `requestId`, optional `errors[]` for field validation. No stack traces or SQL. `type` is `about:blank` and `title` the HTTP status phrase (RFC 9457 §4.2.1); clients act on `code`. An unknown route → `404 ROUTE_NOT_FOUND`.
-- **FR-10 Operations** — `GET /health/live`, `GET /health/ready` (DB check), `GET /metrics` (Prometheus), `GET /docs` (Swagger UI). Not versioned under `/api/v1`.
+- **FR-10 Operations** — `GET /health/live`, `GET /health/ready` (DB check), `GET /metrics` (Prometheus, stretch: AC-24), `GET /docs` (Swagger UI). Not versioned under `/api/v1`.
 - **FR-11 Availability (stretch)** — `GET /availability?dealershipId=&serviceTypeId=&date=YYYY-MM-DD` → start times (15-min grid, local date) where FR-2 steps 5–9 would pass (ignoring vehicle).
 
 ### Error catalogue
@@ -114,10 +114,11 @@ Default context unless stated: dealership D1 open Mon 08:00–18:00 local, servi
 ### Reference data & operations (FR-8 – FR-10)
 - **AC-22 Reference data** — `GET /dealerships`, `/service-types`, `/customers` return seeded data with ids usable in FR-1.
 - **AC-23 Correlation** — every response carries `X-Request-Id` (echoes a valid inbound value — 1–128 characters of `[A-Za-z0-9._-]` — else generates a UUID); every log line for the request and every problem+json body contain the same `requestId`; log lines contain `traceId` when tracing is enabled.
-- **AC-24 Metrics** — `/metrics` exposes `http_server_request_duration_seconds` (method, route, status) and `booking_requests_total{outcome}` where `outcome` is `confirmed` or the error code; each booking request increments exactly one outcome.
+- **AC-28 Booking outcome log** — every `POST /appointments` response, including `400` for malformed JSON or validation and `500`, produces exactly one JSON log line `{ event: "booking.outcome", outcome, dealershipId, serviceTypeId, attempts, durationMs, requestId }`; `outcome` is `confirmed`, `replayed` (idempotent replay, FR-7) or the error `code`; `attempts` counts the allocation transactions started (0 when the request never reached allocation); `dealershipId` / `serviceTypeId` only when the body carries them as UUIDs; no request body or customer data.
 - **AC-25 Health** — `/health/live` → `200` while the process runs; `/health/ready` → `200` when DB reachable, `503` problem+json `DATABASE_UNAVAILABLE` otherwise.
 
 ### Stretch
+- **AC-24 Metrics** — `/metrics` exposes `http_server_request_duration_seconds` (method, route, status) and `booking_requests_total{outcome}` where `outcome` is `confirmed` or the error code; each booking request increments exactly one outcome.
 - **AC-26 Availability** — for a seeded day, returned slots match what FR-1 would accept; slots blocked by busy bays/technicians or outside hours are absent.
 - **AC-27 Demo UI** — the React page lets a user pick dealership, service type, customer/vehicle and start time, submit, and see the confirmed appointment or the error `code`/`detail`.
 
@@ -127,7 +128,7 @@ Default context unless stated: dealership D1 open Mon 08:00–18:00 local, servi
 - **Performance (targets, dev laptop)** — `POST /appointments` p95 < 300 ms at 20 concurrent requests; reads p95 < 100 ms.
 - **Reliability** — single transaction per booking; bounded retry on conflict; idempotent create; graceful shutdown (drain HTTP, close Prisma); readiness probe; versioned migrations.
 - **Maintainability** — strict TypeScript, lint clean, one module per domain area, pure domain logic, ADRs for key decisions, ≥ 80 % line coverage on `modules/appointments`.
-- **Observability** — structured JSON logs with correlation/trace ids, RED metrics + booking outcome metrics, distributed traces as a stretch goal (AC-23, AC-24, AC-25; design in system-design §5).
+- **Observability** — structured JSON logs with correlation ids and one booking outcome log per request (AC-23, AC-28); health probes (AC-25); RED metrics + booking outcome metrics (AC-24) and distributed traces are stretch goals (design in system-design §5).
 - **Security (basic)** — input whitelisting, parameterised SQL, no secrets in repo, CORS limited to configured origin, no PII in logs.
 
 ## 8. Constraints

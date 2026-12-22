@@ -6,6 +6,7 @@ import {
   PayloadTooLargeException,
 } from '@nestjs/common';
 import { DomainError, ERROR_CODES, type ProblemDetails, ValidationFailedError } from '../errors';
+import { problemCodeOf } from './problem-code';
 import { ProblemDetailsFilter } from './problem-details.filter';
 
 class SampleNotFoundError extends DomainError {
@@ -116,5 +117,24 @@ describe('ProblemDetailsFilter', () => {
 
   it('AC-23 FR-9 always includes the requestId of the request', () => {
     expect(run(new Error('x'), 'abc-123').body?.requestId).toBe('abc-123');
+  });
+
+  it('AC-28 records the problem code on the response for the booking outcome log', () => {
+    const response = {
+      statusCode: 200,
+      setHeader: () => undefined,
+      end: () => undefined,
+    };
+    const host = {
+      switchToHttp: () => ({
+        getRequest: () => ({ id: 'req-1', headers: {} }),
+        getResponse: () => response,
+      }),
+    } as unknown as ArgumentsHost;
+
+    new ProblemDetailsFilter().catch(new SampleNotFoundError('Nothing here'), host);
+
+    expect(problemCodeOf(response as never)).toBe('ROUTE_NOT_FOUND');
+    expect(problemCodeOf({} as never)).toBeUndefined();
   });
 });

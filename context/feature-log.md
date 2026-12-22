@@ -11,6 +11,14 @@ Feature Roadmap in [project-overview.md](project-overview.md).
 - **Tests:** <n> unit, <n> integration / e2e
 -->
 
+## booking-concurrency (2026-12-22)
+
+- **Built:** HTTP-level concurrency test (20 parallel bookings × 10 rounds, 1-bay and 2-bay scenarios, overlap self-join, no `500`); transaction-scoped
+  advisory locks per dealership, then per vehicle, in separate key spaces (ADR-0009, amends ADR-0003) after the test exposed deadlocks on the
+  exclusion constraints; transaction-local `lock_timeout` 4 s with `55P03` → `409 CONCURRENT_BOOKING_CONFLICT` without retry (FR-3)
+- **ACs covered:** AC-11 (API level), A-18 across dealerships; FR-3
+- **Tests:** 4 new unit (269 total), 4 new integration / e2e (153 total)
+
 ## booking-endpoint (2026-12-22)
 
 - **Built:** `POST /api/v1/appointments` (DTO with `@IsOffsetDateTime` for an RFC 3339 `startTime` with explicit offset; thin controller → `201` +

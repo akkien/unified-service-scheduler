@@ -1,21 +1,12 @@
 import {
   toCustomerResponse,
   toDealershipResponse,
-  toLocalTime,
   toServiceTypeResponse,
 } from './reference-data.mapper';
 
 const time = (hhmm: string) => new Date(`1970-01-01T${hhmm}:00Z`);
 
 describe('reference-data mapper', () => {
-  it.each([
-    ['08:00', '08:00'],
-    ['17:30', '17:30'],
-    ['00:00', '00:00'],
-  ])('FR-8 toLocalTime maps a time column value %s to "%s"', (stored, expected) => {
-    expect(toLocalTime(time(stored))).toBe(expected);
-  });
-
   it('FR-8 maps a dealership with opening hours as ISO weekday + local HH:mm, keeping the repository order', () => {
     const response = toDealershipResponse({
       id: 'd1',

@@ -1,12 +1,8 @@
+import { toLocalTime } from '../../common/time/to-local-time';
 import type { CustomerResponse, DealershipResponse, ServiceTypeResponse } from './dto';
 import type { CustomerRow, DealershipRow, ServiceTypeRow } from './reference-data.repository';
 
 /** Ordering comes from the repository (`ORDER BY` in SQL) — the mapper keeps it as is. */
-
-/** A Postgres `time` column arrives as a Date on 1970-01-01 UTC; its UTC clock is the stored local time. */
-export function toLocalTime(value: Date): string {
-  return value.toISOString().slice(11, 16);
-}
 
 export function toDealershipResponse(row: DealershipRow): DealershipResponse {
   return {

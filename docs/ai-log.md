@@ -18,6 +18,43 @@ and copied here by `/feature complete`; decisions outside a feature are written 
 **Verification performed:** <tests run, manual checks, docs consulted>
 -->
 
+## 2026-12-22 — Feature `booking-allocation`
+
+**Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → `test` → `review` (reviewer subagent) → `complete`.
+
+**Key prompts:**
+
+- "Why can steps 1–4 (references, ownership, time rules, qualification) be outside the transaction but not 5–7?" — the AI explained that
+  only steps 7–9 read data concurrent bookings change (`appointment`); under `READ COMMITTED` the transaction locks nothing and the exclusion
+  constraints are the guard (ADR-0003). Decision: steps 3–6 once, outside; steps 7–9 + insert per attempt, inside.
+- "Isn't taking only the first row cheaper? On error just query again" — led to `LIMIT 1` selection, with the conflicting resource derived by
+  comparing the next attempt's first free bay / technician with the previous choice.
+- Accepted: deterministic retry test (a Jest spy commits a conflicting row before the real insert), `toLocalTime` moved to `src/common/time/`,
+  service result = appointment + bay / technician + dealership time zone.
+
+**AI mistakes:**
+
+- What: the booking command was spread into the insert, so `startTime` reached `appointment.create`. | Detected by: integration test
+  (`PrismaClientValidationError`; the fake-repository unit test could not see it). | Fix: columns listed one by one; ids passed explicitly.
+- What: service logs did not reach pino in the integration test (a bare `TestingModule` keeps Nest's console logger). | Detected by: integration
+  test. | Fix: `moduleRef.useLogger(Logger)` as `configureApp` does.
+- What: test expected pino `level: 'warn'`; pino writes `40`. | Detected by: integration test. | Fix: expectation corrected.
+- What: `conflict-resource` written without a failing test first. | Detected by: AI self-check. | Fix: noted.
+- What (review NITs, all fixed): ids still spread into the insert; "one snapshot" comment wrong under `READ COMMITTED` and the final
+  re-evaluation needlessly in a transaction; insert re-read bay / technician via `include`; AC-07 proved only technician scope with a bare `409`;
+  a defensive test labelled AC-01; `undefined` vs `null` from `findDealership`. | Detected by: reviewer subagent. | Fix: as proposed.
+- What: the reviewer subagent wrote its memory under `api/.claude/agent-memory/`. | Detected by: AI reading the report. | Fix: merged into
+  the repo-root `.claude/agent-memory/reviewer/`.
+
+**Rejected or changed proposals:**
+
+- Proposal: load all free bays / technicians to know which one a concurrent booking took. | Decision: `LIMIT 1` + compare with the previous
+  choice. | Reason: cheaper and enough; only a rare log imprecision if a lower-`code` resource is freed at the same moment.
+
+**Verification performed:** `yarn lint`, `yarn typecheck`, Prettier check, `yarn test` (218), `yarn test:int` (109, incl. 35 booking tests on
+PostgreSQL 17 with a real `23P01` retry), `yarn build`; coverage of the booking service 100 % lines / 94 % branches (unit + integration);
+reviewer subagent: approved with 6 NITs (fixed); nestjs-pino structured logging checked in its docs.
+
 ## 2026-12-22 — Feature `scheduling-rules`
 
 **Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → `test` → `review` (reviewer subagent) → `complete`.

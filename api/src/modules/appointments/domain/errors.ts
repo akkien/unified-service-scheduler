@@ -1,7 +1,59 @@
 import { DomainError } from '../../../common/errors/domain-error';
 import { ERROR_CODES } from '../../../common/errors/error-codes';
 
-/** Time rules of spec FR-2 step 5 (A-12, A-13, A-15); all `422`. Details are safe for clients. */
+/** Booking errors of spec FR-2 / FR-3 (catalogue in docs/spec.md). Details are safe for clients: ids only, no PII. */
+
+// --- FR-2 step 3: references (404) ---
+
+export class DealershipNotFoundError extends DomainError {
+  readonly code = ERROR_CODES.DEALERSHIP_NOT_FOUND;
+  readonly status = 404;
+
+  constructor(id: string) {
+    super(`Dealership ${id} was not found.`);
+  }
+}
+
+export class ServiceTypeNotFoundError extends DomainError {
+  readonly code = ERROR_CODES.SERVICE_TYPE_NOT_FOUND;
+  readonly status = 404;
+
+  constructor(id: string) {
+    super(`Service type ${id} was not found.`);
+  }
+}
+
+export class CustomerNotFoundError extends DomainError {
+  readonly code = ERROR_CODES.CUSTOMER_NOT_FOUND;
+  readonly status = 404;
+
+  constructor(id: string) {
+    super(`Customer ${id} was not found.`);
+  }
+}
+
+export class VehicleNotFoundError extends DomainError {
+  readonly code = ERROR_CODES.VEHICLE_NOT_FOUND;
+  readonly status = 404;
+
+  constructor(id: string) {
+    super(`Vehicle ${id} was not found.`);
+  }
+}
+
+// --- FR-2 step 4: ownership (422) ---
+
+export class VehicleNotOwnedByCustomerError extends DomainError {
+  readonly code = ERROR_CODES.VEHICLE_NOT_OWNED_BY_CUSTOMER;
+  readonly status = 422;
+
+  constructor() {
+    super('The vehicle does not belong to the customer.');
+  }
+}
+
+// --- FR-2 step 5: time rules (422; A-12, A-13, A-15) ---
+
 export class StartTimeInPastError extends DomainError {
   readonly code = ERROR_CODES.START_TIME_IN_PAST;
   readonly status = 422;
@@ -46,5 +98,54 @@ export class OutsideOpeningHoursError extends DomainError {
 
   constructor() {
     super("The appointment must fit within the dealership's opening hours on its start date.");
+  }
+}
+
+// --- FR-2 step 6: service support (422) ---
+
+export class ServiceNotSupportedAtDealershipError extends DomainError {
+  readonly code = ERROR_CODES.SERVICE_NOT_SUPPORTED_AT_DEALERSHIP;
+  readonly status = 422;
+
+  constructor() {
+    super('No technician at this dealership is qualified for the service type.');
+  }
+}
+
+// --- FR-2 steps 7–9 and FR-3: availability (409) ---
+
+export class VehicleAlreadyBookedError extends DomainError {
+  readonly code = ERROR_CODES.VEHICLE_ALREADY_BOOKED;
+  readonly status = 409;
+
+  constructor() {
+    super('The vehicle already has a confirmed appointment that overlaps this time.');
+  }
+}
+
+export class NoBayAvailableError extends DomainError {
+  readonly code = ERROR_CODES.NO_BAY_AVAILABLE;
+  readonly status = 409;
+
+  constructor() {
+    super('No service bay is free for the whole service duration.');
+  }
+}
+
+export class NoQualifiedTechnicianAvailableError extends DomainError {
+  readonly code = ERROR_CODES.NO_QUALIFIED_TECHNICIAN_AVAILABLE;
+  readonly status = 409;
+
+  constructor() {
+    super('No qualified technician is free for the whole service duration.');
+  }
+}
+
+export class ConcurrentBookingConflictError extends DomainError {
+  readonly code = ERROR_CODES.CONCURRENT_BOOKING_CONFLICT;
+  readonly status = 409;
+
+  constructor() {
+    super('The slot was taken by concurrent bookings; please try again.');
   }
 }

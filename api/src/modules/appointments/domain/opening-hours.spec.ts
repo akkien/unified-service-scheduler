@@ -1,5 +1,5 @@
 import { Interval } from './interval';
-import { fitsOpeningHours, type OpeningHours } from './opening-hours';
+import { fitsOpeningHours, isIsoWeekday, type OpeningHours } from './opening-hours';
 
 const LONDON = 'Europe/London';
 
@@ -85,4 +85,14 @@ describe('fitsOpeningHours', () => {
       );
     },
   );
+
+  it.each([
+    [1, true],
+    [7, true],
+    [0, false],
+    [8, false],
+    [1.5, false],
+  ])('A-12 isIsoWeekday(%p) → %p (database rows are checked before use)', (value, expected) => {
+    expect(isIsoWeekday(value)).toBe(expected);
+  });
 });

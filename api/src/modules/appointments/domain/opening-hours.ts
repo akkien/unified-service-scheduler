@@ -4,6 +4,10 @@ import type { Interval } from './interval';
 /** ISO weekday: 1 = Monday … 7 = Sunday (Luxon's `weekday`; not JavaScript's 0 = Sunday). */
 export type IsoWeekday = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
+export function isIsoWeekday(value: number): value is IsoWeekday {
+  return Number.isInteger(value) && value >= 1 && value <= 7;
+}
+
 /** One opening interval of a dealership, in its local time (spec A-12, same shape as FR-8). */
 export interface OpeningHours {
   readonly weekday: IsoWeekday;

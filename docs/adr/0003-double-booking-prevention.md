@@ -34,3 +34,11 @@ insert (AC-11). The API must stay correct with several replicas.
 - + The GiST indexes behind the constraints also speed up overlap queries.
 - − Under extreme contention for the same slot a request may exhaust retries → `409 CONCURRENT_BOOKING_CONFLICT` (client may retry).
 - − Depends on PostgreSQL-specific features (acceptable: Postgres is the platform standard).
+
+## Implementation note (2026-12-22)
+
+Decision unchanged. Prisma 7 does not expose the violated exclusion constraint's name as a structured field (ADR-0002
+note), so a `23P01` is detected without knowing the resource. The retry does not need it (each attempt re-selects bay
+and technician). For logs and the per-resource retry metric, `booking-allocation` derives the resource from the
+re-selection: the previously chosen bay / technician is no longer free, or step 7 finds the vehicle booked; otherwise
+`unknown`.

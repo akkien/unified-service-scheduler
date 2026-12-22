@@ -303,7 +303,7 @@ Integrity rules beyond the diagram (SQL in migrations, ADR-0002):
 Decision and alternatives: ADR-0003. Summary:
 - **Invariant:** for each bay, technician and vehicle, `CONFIRMED` appointments never overlap.
 - **Enforcement:** PostgreSQL exclusion constraints — correct across any number of API replicas and any code path.
-- **Allocation:** optimistic — select free candidates, insert; if a concurrent transaction won (`23P01`), roll back and re-select, bounded by `BOOKING_MAX_ALLOCATION_ATTEMPTS`. A conflicting insert waits on the other transaction's lock, so the retry sees committed state.
+- **Allocation:** optimistic — select free candidates, insert; if a concurrent transaction won (`23P01`), roll back and re-select, bounded by `BOOKING_MAX_ALLOCATION_ATTEMPTS`. Conflicts are recognised by `mapPrismaError()` from structured fields; the conflicting resource is derived from the re-selection (ADR-0002 / ADR-0003 notes). A conflicting insert waits on the other transaction's lock, so the retry sees committed state.
 - **Idempotency races:** unique `idempotency_key`; the loser replays the winner's appointment (ADR-0008).
 - **Cancel races:** conditional `UPDATE … WHERE status = 'CONFIRMED'`; the row lock makes the second cancel see `CANCELLED`, update nothing and return `409` (section 3.2, AC-21).
 - **Proof:** AC-11 / AC-17 / AC-21 integration tests fire concurrent requests at a real Postgres and assert exactly-N successes plus a DB-level no-overlap query.

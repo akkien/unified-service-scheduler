@@ -16,6 +16,9 @@ Implement the booking service and repository: resolve references, apply the FR-2
 - No free bay → `NO_BAY_AVAILABLE`; bay free but no qualified technician free → `NO_QUALIFIED_TECHNICIAN_AVAILABLE` (AC-05, AC-06)
 - Success persists a `CONFIRMED` appointment with `end = start + duration`, lowest-`code` bay and technician (AC-01)
 - On `23P01`, roll back and re-select up to `BOOKING_MAX_ALLOCATION_ATTEMPTS`; then FR-3 decides the error (FR-3)
+- Detect conflicts only through `mapPrismaError()` (`overlap` / `unique`); log each retry with `attempt` and the `dbMessage` it returns. Derive the conflicting
+  resource (bay / technician / vehicle, or `unknown`) from the re-selection — the previously chosen bay / technician no longer free, or step 7 finds the vehicle booked —
+  for logs and the per-resource retry metric (`metrics`); never parse the database message (decision in `constraint-error-mapping`, ADR-0002 / ADR-0003 notes)
 
 ## Constraints
 

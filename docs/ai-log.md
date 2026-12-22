@@ -18,6 +18,45 @@ and copied here by `/feature complete`; decisions outside a feature are written 
 **Verification performed:** <tests run, manual checks, docs consulted>
 -->
 
+## 2026-12-22 — Feature `constraint-error-mapping` (spike)
+
+**Tool / mode:** Claude Code (VS Code), `/feature load` → `start` (spike first) → `review` (`reviewer` subagent) → `complete`.
+
+**Key prompts:**
+
+- "Explain the trade-offs of the two result shapes" and "In which use case does a `P2003` happen?" — before deciding on a
+  neutral `ConstraintViolation` and leaving FK violations unmapped.
+- "What is a spike? Isn't `mapPrismaError` just mapping a DB error to a client error?" — clarified that the mapper only
+  says *what* the database rejected; the use case decides the response (retry, replay with `201`, or a `409`).
+- "Relying on regex for diagnosis isn't great — is there another way? Can we just read `originalMessage` when
+  diagnosing?" and "Why is the new proposal better? Compare." — led to the final design.
+
+**AI mistakes / wrong assumptions:**
+
+- What: the plan (and ADR-0002) assumed the exclusion constraint name could be read from the error; the spike showed
+  Prisma 7.10.1 + adapter-pg exposes it only inside the message text, also via `$executeRaw` (`P2039` / `P2010`, structured
+  `cause.code = '23P01'`). | Detected by: spike against PostgreSQL 17. | Fix: structured detection only; ADR-0002 / ADR-0003
+  implementation notes; `$executeRaw` fallback not adopted.
+- What: unnecessary type assertion in `mapPrismaError`. | Detected by: `yarn lint`. | Fix: removed.
+
+**Rejected or changed proposals:**
+
+- Proposal: `mapPrismaError()` throws domain errors. | Decision: neutral `ConstraintViolation`. | Reason: a bay /
+  technician conflict means "retry" before FR-3 picks the `409` code; an idempotency `P2002` means "replay with 201"
+  (ADR-0008); keeps booking codes out of the Prisma layer.
+- Proposal (AI, after the spike): parse the constraint name from the message with a regex, `unknown` on no match. |
+  Decision: `{ kind: 'overlap', dbMessage }` from structured fields; the message is logged for humans, never parsed; the
+  resource for metrics is derived by `booking-allocation` from the re-selection (requirement added to its spec). |
+  Reason: no code depends on human-readable, localisable text; same diagnostic value. Also rejected: overlap-only
+  without diagnostics; direct `pg` insert (breaks FR-3's single Prisma transaction).
+- `P2003` stays unmapped (→ 500): no use case can trigger it today, so it signals a bug.
+
+**Verification performed:** spike dumped real error shapes; 15 unit tests (incl. a German message to prove language
+independence) and 9 integration tests on PostgreSQL 17 pin codes and fields (`P2039`, `P2010`, `P2002`, `P2003`), so a
+Prisma upgrade that changes them fails; rollback after a violation verified; `reviewer` APPROVED (0 BLOCKER / 0 MAJOR,
+5 NITs fixed: stale pre-spike text, ADR wording, codes pinned, doc comment on unmapped `P2002`); `yarn lint`,
+`yarn typecheck`, Prettier, `yarn test` (77), `yarn test:int` (54), `yarn build`.
+
 ## 2026-12-22 — Feature `database-schema`
 
 **Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → `review` (`reviewer` subagent) → `complete`.

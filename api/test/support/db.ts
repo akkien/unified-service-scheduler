@@ -1,6 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { PrismaPg } from '@prisma/adapter-pg';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import { PrismaClient } from '../../src/generated/prisma/client';
 
 const API_ROOT = join(__dirname, '..', '..');
 const PRISMA_CLI = join(API_ROOT, 'node_modules', 'prisma', 'build', 'index.js');
@@ -56,4 +58,9 @@ export function migrate(databaseUrl: string): void {
   if (status !== 0) {
     throw new Error(`prisma migrate deploy failed (exit ${String(status)}):\n${output}`);
   }
+}
+
+/** Prisma client on the driver adapter, without Nest — for repository / mapping integration tests. */
+export function createPrismaClient(databaseUrl: string): PrismaClient {
+  return new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl }) });
 }

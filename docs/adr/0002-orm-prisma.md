@@ -31,3 +31,21 @@ migrations are applied to a Testcontainers PostgreSQL 17 with `prisma migrate de
 It runs in `yarn test:int` locally and in CI, so no shadow-database variable or separate CI step is needed. Prisma's diff
 ignores the hand-written check and exclusion constraints; those are covered by `api/test/db/constraints.int-spec.ts`.
 Prisma 7.10.1 (driver adapter `@prisma/adapter-pg`, `prisma-client` generator with `moduleFormat = "cjs"`).
+
+## Implementation note (2026-12-22, feature `constraint-error-mapping`)
+
+Spike result (Prisma 7.10.1 + `@prisma/adapter-pg`, PostgreSQL 17); error codes and fields pinned by `api/test/db/map-prisma-error.int-spec.ts`:
+
+| Violation | Prisma error | Structured data in `meta.driverAdapterError.cause` |
+| --- | --- | --- |
+| Exclusion, typed API (also in `$transaction`) | `P2039` (unmapped driver error) | `code: '23P01'`; constraint name **only in the message text** |
+| Exclusion, `$executeRaw` | `P2010` | same as above |
+| Unique | `P2002` | `constraint.index` (index name) |
+| Foreign key | `P2003` | `constraint.index` |
+
+Consequences: `mapPrismaError()` (`api/src/prisma/map-prisma-error.ts`) returns a neutral `ConstraintViolation`, not a domain
+error — callers (`booking-allocation`, `idempotent-booking`) decide retry / replay / `409`. It detects exclusion violations by `cause.code`
+and returns `{ kind: 'overlap', dbMessage }` without naming the constraint; the message is logged for humans and never
+parsed. The `$executeRaw` fallback is not adopted — it exposes exactly the same fields. Matching "by constraint name"
+therefore applies to unique violations only (`appointment_idempotency_key_key`, ADR-0008). Which resource conflicted is
+derived by `booking-allocation` from the re-selection (ADR-0003 note).

@@ -6,6 +6,11 @@ Prove, before any booking logic exists, that Prisma surfaces exclusion-constrain
 
 ## Requirements
 
+> **Superseded after the spike (2026-12-22):** Prisma 7 does not expose the exclusion constraint's name as a structured field (also not via `$executeRaw`).
+> `mapPrismaError()` therefore returns a neutral `ConstraintViolation` (`overlap` + `dbMessage` / `unique` + constraint), not domain errors and not the resource;
+> the resource is derived by `booking-allocation` from the re-selection, and the `$executeRaw` fallback is not adopted. See the ADR-0002 / ADR-0003 implementation notes.
+> Bullets 1, 3 and 4 below are kept as originally written.
+
 - `mapPrismaError()` detects `SQLSTATE 23P01` and identifies which exclusion constraint fired (bay / technician / vehicle) (AC-11)
 - `mapPrismaError()` detects unique violations (`P2002`) incl. the `idempotency_key` constraint (AC-17)
 - Integration test forces each violation against real Postgres and asserts the mapped domain error (AC-11)

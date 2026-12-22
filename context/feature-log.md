@@ -11,6 +11,14 @@ Feature Roadmap in [project-overview.md](project-overview.md).
 - **Tests:** <n> unit, <n> integration / e2e
 -->
 
+## api-scaffold (2026-12-22)
+
+- **Built:** NestJS 12 app in `api/` (strict TS, ESLint, Prettier); Zod env schema validated at startup via
+  `@nestjs/config` `validationSchema`; `Clock` token with `SystemClock` / `FixedClock`; Jest `unit` / `int` projects;
+  Testcontainers PostgreSQL 17 helper + smoke test; Yarn 4 via Corepack; GitHub Actions CI
+- **ACs covered:** — (supports spec §7 and A-20)
+- **Tests:** 28 unit, 1 integration
+
 ## Workflow restructure (2026-12-21)
 
 - **Built:** adopted the devstash feature workflow: `context/` (project-overview, coding-standards, ai-interaction,

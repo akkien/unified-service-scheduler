@@ -1,9 +1,9 @@
 ### Unified Service Scheduler — example requests
 # Works with VS Code REST Client and JetBrains HTTP Client.
-# Prerequisites: `docker compose up` (API on :3000) with the deterministic seed (feature `seed-data`).
-# IDs below MUST match api/prisma/seed.ts (context/features/seed-data-spec.md). Scenarios map to AC ids in docs/spec.md.
+# Prerequisites: `docker compose up` (API on :3000); migrations and the deterministic seed run on start.
+# IDs below MUST match api/prisma/seed-data.ts (checked by api/test/db/seed.int-spec.ts). Scenarios map to AC ids in docs/spec.md.
 # Dates: @day must be a Monday in the future and within 90 days (A-15). Update it before a demo.
-# Run the scenarios top to bottom on a freshly seeded DB — later ones depend on earlier bookings.
+# Run the scenarios top to bottom on a fresh DB (`docker compose down -v && docker compose up --build`) — later ones depend on earlier bookings.
 # Full contract: http://localhost:3000/docs (OpenAPI generated from code, feature `api-docs-harness`).
 
 @baseUrl = http://localhost:3000

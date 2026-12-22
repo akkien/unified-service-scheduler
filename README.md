@@ -52,7 +52,7 @@ docker compose up --build
 | `http://localhost:16686` | Jaeger traces *(feature `tracing`, stretch; same profile)* |
 | `http://localhost:5173` | React demo page *(feature `demo-web`, optional)* |
 
-Migrations run on start (one-shot `migrate` service), the deterministic seed too *(feature `seed-data`)*; then open
+Migrations and the deterministic seed run on start (one-shot `migrate` service; the seed never touches appointments); then open
 `docs/api/examples.http` in VS Code (REST Client) or a JetBrains IDE and run the scenarios top to bottom.
 `docker compose down -v` stops the stack and deletes the database volume.
 
@@ -64,7 +64,7 @@ cd api
 yarn install --immutable
 yarn db:generate                # Prisma client
 yarn db:migrate
-yarn db:seed                    # feature `seed-data`
+yarn db:seed                    # reference data (idempotent)
 yarn start:dev
 ```
 

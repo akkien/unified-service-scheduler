@@ -18,6 +18,35 @@ and copied here by `/feature complete`; decisions outside a feature are written 
 **Verification performed:** <tests run, manual checks, docs consulted>
 -->
 
+## 2026-12-22 — Feature `seed-data`
+
+**Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → `complete` (no `/feature review` run).
+
+**Key prompts:**
+
+- "Is the seed the initial data for the database?" — clarified that it is the only way reference data enters the
+  system (no CRUD endpoints, spec A-04 / A-05) and that its fixed ids drive the `examples.http` scenarios.
+- Decisions: `tsx` as seed runner; the seed runs on every `docker compose up`, upserts reference data and never touches
+  appointments (fresh demo = `docker compose down -v`); rows dropped from the seed are left in place.
+- "Do you have test scenarios for this seed data? I want it more diverse." — the AI listed the existing tests and
+  proposed additive, separate data (DST time zone, irregular opening hours, odd durations, edge technicians / customers,
+  ~20 vehicles for concurrency demos); **not yet decided** — the feature was completed with the current scenario.
+
+**AI mistakes / verification-driven changes:**
+
+- Claim checked before installing a dependency: Node 24 type stripping cannot load the generated Prisma client
+  (`ERR_MODULE_NOT_FOUND …/enums.js`), so `tsx` is needed.
+- The Compose `migrate` stage needed the generated client and `tsx` on `PATH` for `prisma db seed`. | Fix: `prisma generate`
+  at build time, `PATH` set, `prisma migrate deploy && prisma db seed`.
+- Prisma's update banner in the migrate log suggested `npm i @prisma/client@latest` (npm `latest` is an 8.0 RC). |
+  Detected by: Compose log. | Fix: `PRISMA_HIDE_UPDATE_MESSAGE=1`.
+
+**Verification performed:** 10 seed integration tests (counts, idempotency by full snapshot, every UUID in
+`examples.http` exists, appointments untouched, scenario facts for AC-05/06/08/11/12/16); `yarn db:deploy` + `yarn db:seed`
+twice on a temp Postgres; Compose from a working-tree copy (migrate + seed → api healthy; rebuild / restart keeps an
+existing appointment, no duplicate reference rows); `yarn lint`, `yarn typecheck`, Prettier, `yarn test` (77),
+`yarn test:int` (64), `yarn build`.
+
 ## 2026-12-22 — Feature `constraint-error-mapping` (spike)
 
 **Tool / mode:** Claude Code (VS Code), `/feature load` → `start` (spike first) → `review` (`reviewer` subagent) → `complete`.

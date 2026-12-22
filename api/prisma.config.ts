@@ -11,7 +11,7 @@ for (const file of ['.env', '../.env']) {
 
 export default defineConfig({
   schema: 'prisma/schema.prisma',
-  migrations: { path: 'prisma/migrations' },
+  migrations: { path: 'prisma/migrations', seed: 'tsx prisma/seed.ts' },
   // `prisma generate` needs no database; migrate commands fail clearly if DATABASE_URL is missing.
   datasource: { url: process.env.DATABASE_URL ?? '' },
 });

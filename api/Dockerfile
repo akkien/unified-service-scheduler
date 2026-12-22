@@ -19,15 +19,18 @@ COPY . .
 # `yarn build` runs `prisma generate` first; the generated client is compiled into dist/.
 RUN yarn build
 
-# One-shot migration runner for Compose (`prisma migrate deploy`); dev deps include the Prisma CLI.
+# One-shot runner for Compose: `prisma migrate deploy`, then the idempotent seed (`prisma db seed` → tsx prisma/seed.ts).
+# Dev deps include the Prisma CLI and tsx.
 FROM deps AS migrate
+ENV PATH=/app/node_modules/.bin:$PATH \
+    PRISMA_HIDE_UPDATE_MESSAGE=1
 COPY prisma ./prisma
 COPY prisma.config.ts ./
-# The CLI downloads its native schema engine (linux-musl) on first use; fetch it at build time, as root,
-# so the container can run as `node` (node_modules is root-owned).
-RUN node node_modules/prisma/build/index.js version
+# The seed imports the generated client; the CLI downloads its native schema engine (linux-musl) on first use —
+# do both at build time, as root, so the container can run as `node` (node_modules is root-owned).
+RUN prisma generate && prisma version
 USER node
-CMD ["node", "node_modules/prisma/build/index.js", "migrate", "deploy"]
+CMD ["sh", "-c", "prisma migrate deploy && prisma db seed"]
 
 FROM base AS prod-deps
 COPY package.json yarn.lock .yarnrc.yml ./

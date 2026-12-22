@@ -19,7 +19,8 @@ services:
       retries: 10
     restart: unless-stopped
 
-  # One-shot: applies prisma/migrations before the api starts (spec §7 Reliability).
+  # One-shot: applies prisma/migrations, then upserts the seed reference data, before the api starts (spec §7, §8).
+  # The seed never touches appointments; `docker compose down -v` gives a fresh demo database.
   migrate:
     build:
       context: ./api

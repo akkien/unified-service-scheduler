@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DomainError } from '../../../common/errors';
 import {
+  AppointmentNotFoundError,
   ConcurrentBookingConflictError,
   CustomerNotFoundError,
   DealershipNotFoundError,
@@ -59,6 +60,7 @@ describe('appointment errors', () => {
     ['ServiceTypeNotFoundError', new ServiceTypeNotFoundError(ID), 'SERVICE_TYPE_NOT_FOUND', 404],
     ['CustomerNotFoundError', new CustomerNotFoundError(ID), 'CUSTOMER_NOT_FOUND', 404],
     ['VehicleNotFoundError', new VehicleNotFoundError(ID), 'VEHICLE_NOT_FOUND', 404],
+    ['AppointmentNotFoundError', new AppointmentNotFoundError(ID), 'APPOINTMENT_NOT_FOUND', 404],
     [
       'VehicleNotOwnedByCustomerError',
       new VehicleNotOwnedByCustomerError(),

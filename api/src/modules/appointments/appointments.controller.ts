@@ -1,20 +1,38 @@
 import type { ServerResponse } from 'node:http';
-import { Body, Controller, HttpCode, HttpStatus, Post, Res } from '@nestjs/common';
-import { ApiCreatedResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Query,
+  Res,
+} from '@nestjs/common';
+import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { DateTime } from 'luxon';
 import { ERROR_CODES as E } from '../../common/errors/error-codes';
+import { type ListResponse, toListResponse } from '../../common/http/list-response';
 import { API_PREFIX } from '../../configure-app';
 import { ApiProblemResponses } from '../../docs/api-problem-responses';
+import { AppointmentQueryService } from './appointment-query.service';
+import type { AppointmentCriteria } from './appointments.repository';
 import { type BookAppointmentCommand, BookingService } from './booking.service';
+import { AppointmentIdParams } from './dto/appointment-id.params';
 import { type AppointmentResponse, toAppointmentResponse } from './dto/appointment.response';
-import { AppointmentResponseDoc } from './dto/appointment.response.doc';
+import { AppointmentListDoc, AppointmentResponseDoc } from './dto/appointment.response.doc';
 import { CreateAppointmentDto } from './dto/create-appointment.dto';
+import { ListAppointmentsQuery } from './dto/list-appointments.query';
 
-/** Booking over HTTP (spec FR-1). Thin: validate → BookingService → map (ADR-0003). */
+/** Appointments over HTTP: booking (FR-1) and reads (FR-4, FR-5). Thin: validate → one service call → map (ADR-0003). */
 @ApiTags('appointments')
 @Controller('appointments')
 export class AppointmentsController {
-  constructor(private readonly booking: BookingService) {}
+  constructor(
+    private readonly booking: BookingService,
+    private readonly queries: AppointmentQueryService,
+  ) {}
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
@@ -71,6 +89,34 @@ export class AppointmentsController {
     response.setHeader('Location', `/${API_PREFIX}/appointments/${booked.id}`);
     return toAppointmentResponse(booked);
   }
+
+  @Get()
+  @ApiOperation({
+    summary: "List a dealership's appointments starting in a time window",
+    description:
+      'Appointments with from ≤ startTime < to (the end time is not considered), sorted by startTime, then id. ' +
+      'Optional filters, one value each, combine with AND; an id that matches nothing gives an empty list.',
+  })
+  @ApiOkResponse({ type: AppointmentListDoc })
+  @ApiProblemResponses(
+    { status: 400, codes: [E.VALIDATION_ERROR] },
+    { status: 404, codes: [E.DEALERSHIP_NOT_FOUND] },
+  )
+  async list(@Query() query: ListAppointmentsQuery): Promise<ListResponse<AppointmentResponse>> {
+    const appointments = await this.queries.list(toCriteria(query));
+    return toListResponse(appointments.map(toAppointmentResponse));
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: 'Get an appointment by id' })
+  @ApiOkResponse({ type: AppointmentResponseDoc })
+  @ApiProblemResponses(
+    { status: 400, codes: [E.VALIDATION_ERROR] },
+    { status: 404, codes: [E.APPOINTMENT_NOT_FOUND] },
+  )
+  async get(@Param() params: AppointmentIdParams): Promise<AppointmentResponse> {
+    return toAppointmentResponse(await this.queries.get(params.id));
+  }
 }
 
 /** Conversion only: `@IsOffsetDateTime` has already validated `startTime` (ADR-0007). */
@@ -81,5 +127,20 @@ function toCommand(body: CreateAppointmentDto): BookAppointmentCommand {
     customerId: body.customerId,
     vehicleId: body.vehicleId,
     startTime: DateTime.fromISO(body.startTime, { setZone: true }).toJSDate(),
+  };
+}
+
+/** Conversion only: the query DTO has already validated the ids, the instants and the window (FR-5). */
+function toCriteria(query: ListAppointmentsQuery): AppointmentCriteria {
+  return {
+    dealershipId: query.dealershipId,
+    from: DateTime.fromISO(query.from).toJSDate(),
+    to: DateTime.fromISO(query.to).toJSDate(),
+    status: query.status,
+    serviceTypeId: query.serviceTypeId,
+    serviceBayId: query.serviceBayId,
+    technicianId: query.technicianId,
+    customerId: query.customerId,
+    vehicleId: query.vehicleId,
   };
 }

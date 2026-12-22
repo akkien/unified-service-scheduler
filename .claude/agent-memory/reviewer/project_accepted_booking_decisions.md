@@ -29,3 +29,9 @@ Accepted for `booking-concurrency` (2026-12-22); not findings:
 - Transaction-local `lock_timeout` 4 s; `55P03` → `lock-timeout` → immediate `409 CONCURRENT_BOOKING_CONFLICT`, no retry (engineer-approved, in spec FR-3). Pool `maxWait` 2 s → `500` under a burst is a documented, accepted limit (system-design risk table).
 - AC-11 proven at HTTP level, 10 rounds per scenario inside the test; pool defaults kept (no DATABASE_POOL_SIZE); concurrency test asserts zero retries (`conflictLogs` empty).
 - FR-3 int test's spy inserts the conflicting row through a raw `pg` client (bypasses the advisory lock), which is how the retry path stays proven.
+
+Engineer decisions for `appointment-queries` (2026-12-22, in spec FR-5/AC-19); not findings:
+
+- List filters on START only (`from ≤ startTime < to`), not overlap; running appts that started before `from` are excluded.
+- Extra AND filters serviceTypeId/serviceBayId/technicianId/customerId/vehicleId beside status; unknown dealership → 404, unmatched filter → 200 [].
+- Tie-break id asc; window = absolute 31 × 24 h; raw `+` in query offset → 400 (documented: encode as %2B).

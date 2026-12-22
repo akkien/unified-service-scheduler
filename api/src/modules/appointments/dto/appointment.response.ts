@@ -1,9 +1,9 @@
-import type { AssignedResource, BookedAppointment } from '../booked-appointment';
+import type { AppointmentStatus, AppointmentView, AssignedResource } from '../appointment-view';
 
-/** Appointment resource (spec FR-1; reused by FR-4 / FR-6). Instants are ISO-8601 UTC `Z`, plus the dealership time zone (A-11). */
+/** Appointment resource (spec FR-1, FR-4, FR-5; reused by FR-6). Instants are ISO-8601 UTC `Z`, plus the dealership time zone (A-11). */
 export interface AppointmentResponse {
   id: string;
-  status: 'CONFIRMED' | 'CANCELLED';
+  status: AppointmentStatus;
   dealershipId: string;
   customerId: string;
   vehicleId: string;
@@ -17,20 +17,20 @@ export interface AppointmentResponse {
   cancelledAt: string | null;
 }
 
-export function toAppointmentResponse(booked: BookedAppointment): AppointmentResponse {
+export function toAppointmentResponse(appointment: AppointmentView): AppointmentResponse {
   return {
-    id: booked.id,
-    status: booked.status,
-    dealershipId: booked.dealershipId,
-    customerId: booked.customerId,
-    vehicleId: booked.vehicleId,
-    serviceTypeId: booked.serviceTypeId,
-    serviceBay: { ...booked.serviceBay },
-    technician: { ...booked.technician },
-    startTime: booked.startTime.toISOString(),
-    endTime: booked.endTime.toISOString(),
-    timeZone: booked.timeZone,
-    createdAt: booked.createdAt.toISOString(),
-    cancelledAt: null,
+    id: appointment.id,
+    status: appointment.status,
+    dealershipId: appointment.dealershipId,
+    customerId: appointment.customerId,
+    vehicleId: appointment.vehicleId,
+    serviceTypeId: appointment.serviceTypeId,
+    serviceBay: { ...appointment.serviceBay },
+    technician: { ...appointment.technician },
+    startTime: appointment.startTime.toISOString(),
+    endTime: appointment.endTime.toISOString(),
+    timeZone: appointment.timeZone,
+    createdAt: appointment.createdAt.toISOString(),
+    cancelledAt: appointment.cancelledAt?.toISOString() ?? null,
   };
 }

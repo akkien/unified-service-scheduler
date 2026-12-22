@@ -2,13 +2,14 @@
 # Works with VS Code REST Client and JetBrains HTTP Client.
 # Prerequisites: `docker compose up` (API on :3000); migrations and the deterministic seed run on start.
 # IDs below MUST match api/prisma/seed-data.ts (checked by api/test/db/seed.int-spec.ts). Scenarios map to AC ids in docs/spec.md.
-# Dates: @day must be a Monday in the future and within 90 days (A-15). Update it before a demo.
+# Dates: @day must be a Monday in the future and within 90 days (A-15), @nextDay the day after it. Update both before a demo.
 # Run the scenarios top to bottom on a fresh DB (`docker compose down -v && docker compose up --build`) — later ones depend on earlier bookings.
 # Full contract: http://localhost:3000/docs (OpenAPI generated from code, feature `api-docs-harness`).
 
 @baseUrl = http://localhost:3000
 @api = {{baseUrl}}/api/v1
 @day = 2027-01-11
+@nextDay = 2027-01-12
 
 # Seed IDs
 @dealershipNorthside = 10000000-0000-4000-8000-000000000001
@@ -71,8 +72,10 @@ Idempotency-Key: demo-ok-001
 # Expect 201, same id as bookOk, header Idempotent-Replayed: true.
 
 ### 1c. Get it back (AC-18)
-# Needs feature `appointment-queries` (until then 404 ROUTE_NOT_FOUND).
 GET {{api}}/appointments/{{bookOk.response.body.id}}
+
+### 1d. Unknown id → 404 APPOINTMENT_NOT_FOUND (AC-18)
+GET {{api}}/appointments/99999999-0000-4000-8000-000000000000
 
 ########################################################################
 ### 2. No bay available (AC-05)
@@ -284,17 +287,24 @@ Content-Type: application/json
 
 ########################################################################
 ### 6. List and cancel
-# Needs features `appointment-queries` (6a) and `appointment-cancellation` (6b – 6d).
-# 6a. List a day at Northside (AC-19)
-GET {{api}}/appointments?dealershipId={{dealershipNorthside}}&from={{day}}T00:00:00Z&to={{day}}T23:59:59Z&status=CONFIRMED
+# Needs feature `appointment-cancellation` (6d – 6f).
+# 6a. Appointments starting on @day at Northside, [from, to) half-open (AC-19)
+GET {{api}}/appointments?dealershipId={{dealershipNorthside}}&from={{day}}T00:00:00Z&to={{nextDay}}T00:00:00Z&status=CONFIRMED
 
-### 6b. Cancel the first booking (AC-20)
+### 6b. Filters combine with AND: vehicle 1 on @day (AC-19); also serviceTypeId, serviceBayId, technicianId, customerId
+# An offset other than Z must encode + as %2B: from={{day}}T01:00:00%2B01:00
+GET {{api}}/appointments?dealershipId={{dealershipNorthside}}&from={{day}}T00:00:00Z&to={{nextDay}}T00:00:00Z&vehicleId={{vehicle1}}
+
+### 6c. Window over 31 days → 400 VALIDATION_ERROR naming `to` (AC-19)
+GET {{api}}/appointments?dealershipId={{dealershipNorthside}}&from={{day}}T00:00:00Z&to=2027-03-01T00:00:00Z
+
+### 6d. Cancel the first booking (AC-20)
 POST {{api}}/appointments/{{bookOk.response.body.id}}/cancel
 
-### 6c. Cancel again → 409 APPOINTMENT_ALREADY_CANCELLED (AC-21)
+### 6e. Cancel again → 409 APPOINTMENT_ALREADY_CANCELLED (AC-21)
 POST {{api}}/appointments/{{bookOk.response.body.id}}/cancel
 
-### 6d. Slot freed: book vehicle 3 at 09:00 again → 201 (AC-10)
+### 6f. Slot freed: book vehicle 3 at 09:00 again → 201 (AC-10)
 POST {{api}}/appointments
 Content-Type: application/json
 

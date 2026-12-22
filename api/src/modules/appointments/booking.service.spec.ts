@@ -4,7 +4,7 @@ import { FixedClock } from '../../common/clock/fixed-clock';
 import type { Env } from '../../common/config/env.schema';
 import { Prisma } from '../../generated/prisma/client';
 import type { AppointmentsRepository, InsertedAppointment } from './appointments.repository';
-import type { AssignedResource } from './booked-appointment';
+import type { AssignedResource } from './appointment-view';
 import { BookingService } from './booking.service';
 
 /**

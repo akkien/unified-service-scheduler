@@ -1,6 +1,11 @@
 import { ApiProperty, ApiSchema } from '@nestjs/swagger';
+import type { ListResponse } from '../../../common/http/list-response';
 import type { AssertSameKeys } from '../../../docs/same-keys';
-import type { AssignedResource } from '../booked-appointment';
+import {
+  APPOINTMENT_STATUSES,
+  type AppointmentStatus,
+  type AssignedResource,
+} from '../appointment-view';
 import type { AppointmentResponse } from './appointment.response';
 
 /** OpenAPI schema of {@link AssignedResource}. Documentation only. */
@@ -22,8 +27,8 @@ export class AppointmentResponseDoc implements AppointmentResponse {
   @ApiProperty({ format: 'uuid' })
   id!: string;
 
-  @ApiProperty({ enum: ['CONFIRMED', 'CANCELLED'], example: 'CONFIRMED' })
-  status!: 'CONFIRMED' | 'CANCELLED';
+  @ApiProperty({ enum: APPOINTMENT_STATUSES, example: 'CONFIRMED' })
+  status!: AppointmentStatus;
 
   @ApiProperty({ format: 'uuid' })
   dealershipId!: string;
@@ -37,12 +42,15 @@ export class AppointmentResponseDoc implements AppointmentResponse {
   @ApiProperty({ format: 'uuid' })
   serviceTypeId!: string;
 
-  @ApiProperty({ type: AssignedResourceDoc, description: 'Lowest-code free bay (A-09)' })
+  @ApiProperty({
+    type: AssignedResourceDoc,
+    description: 'Assigned bay (chosen per A-09 at booking)',
+  })
   serviceBay!: AssignedResourceDoc;
 
   @ApiProperty({
     type: AssignedResourceDoc,
-    description: 'Lowest-code free qualified technician (A-09)',
+    description: 'Assigned qualified technician (chosen per A-09 at booking)',
   })
   technician!: AssignedResourceDoc;
 
@@ -66,8 +74,19 @@ export class AppointmentResponseDoc implements AppointmentResponse {
   cancelledAt!: string | null;
 }
 
+/** OpenAPI schema of the list envelope of spec FR-5. Documentation only. */
+@ApiSchema({ name: 'AppointmentList' })
+export class AppointmentListDoc implements ListResponse<AppointmentResponse> {
+  @ApiProperty({ type: [AppointmentResponseDoc], description: 'Sorted by startTime, then id' })
+  data!: AppointmentResponseDoc[];
+}
+
 export type AssignedResourceDocKeys = AssertSameKeys<AssignedResourceDoc, AssignedResource>;
 export type AppointmentResponseDocKeys = AssertSameKeys<
   AppointmentResponseDoc,
   AppointmentResponse
+>;
+export type AppointmentListDocKeys = AssertSameKeys<
+  AppointmentListDoc,
+  ListResponse<AppointmentResponse>
 >;

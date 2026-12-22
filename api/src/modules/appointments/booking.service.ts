@@ -9,7 +9,7 @@ import {
   type Db,
   type InsertedAppointment,
 } from './appointments.repository';
-import type { AssignedResource, BookedAppointment } from './booked-appointment';
+import type { AssignedResource, BookedAppointment } from './appointment-view';
 import { deriveConflictResource } from './domain/conflict-resource';
 import {
   ConcurrentBookingConflictError,
@@ -211,6 +211,7 @@ function toBookedAppointment(
     endTime: row.endAt,
     status: row.status,
     createdAt: row.createdAt,
+    cancelledAt: null,
     timeZone,
   };
 }

@@ -1,7 +1,7 @@
 import { DomainError } from '../../../common/errors/domain-error';
 import { ERROR_CODES } from '../../../common/errors/error-codes';
 
-/** Booking errors of spec FR-2 / FR-3 (catalogue in docs/spec.md). Details are safe for clients: ids only, no PII. */
+/** Booking errors of spec FR-2 / FR-3 and read errors of FR-4 (catalogue in docs/spec.md). Details are safe for clients: ids only, no PII. */
 
 // --- FR-2 step 3: references (404) ---
 
@@ -38,6 +38,17 @@ export class VehicleNotFoundError extends DomainError {
 
   constructor(id: string) {
     super(`Vehicle ${id} was not found.`);
+  }
+}
+
+// --- FR-4: read by id (404) ---
+
+export class AppointmentNotFoundError extends DomainError {
+  readonly code = ERROR_CODES.APPOINTMENT_NOT_FOUND;
+  readonly status = 404;
+
+  constructor(id: string) {
+    super(`Appointment ${id} was not found.`);
   }
 }
 

@@ -6,9 +6,14 @@ import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/configure-app';
 import { setupSwagger } from '../src/docs/swagger';
 
+interface OpenApiOperation {
+  responses: Record<string, unknown>;
+  parameters?: { name: string; in: string; required?: boolean }[];
+}
+
 interface OpenApiDocument {
   openapi: string;
-  paths: Record<string, Record<string, { responses: Record<string, unknown> }>>;
+  paths: Record<string, Record<string, OpenApiOperation>>;
   components: { schemas: Record<string, { required?: string[] }> };
 }
 
@@ -53,6 +58,7 @@ describe('API docs (e2e, FR-10)', () => {
     expect(document.openapi).toMatch(/^3\./);
     expect(Object.keys(document.paths).sort()).toEqual([
       '/api/v1/appointments',
+      '/api/v1/appointments/{id}',
       '/api/v1/customers',
       '/api/v1/dealerships',
       '/api/v1/service-types',
@@ -81,6 +87,38 @@ describe('API docs (e2e, FR-10)', () => {
     ]);
   });
 
+  it('AC-18 GET /api/v1/appointments/{id} documents the id path parameter, 200, 400 and 404', () => {
+    const operation = document.paths['/api/v1/appointments/{id}']?.get;
+
+    expect(Object.keys(operation?.responses ?? {}).sort()).toEqual(['200', '400', '404', '500']);
+    expect(operation?.parameters).toEqual([
+      expect.objectContaining({ name: 'id', in: 'path', required: true }),
+    ]);
+  });
+
+  it('AC-19 GET /api/v1/appointments documents the query parameters, 200, 400 and 404', () => {
+    const operation = document.paths['/api/v1/appointments']?.get;
+
+    expect(Object.keys(operation?.responses ?? {}).sort()).toEqual(['200', '400', '404', '500']);
+    expect(
+      operation?.parameters
+        ?.filter((parameter) => parameter.in === 'query')
+        .map(({ name, required }) => `${name}${required === true ? '*' : ''}`)
+        .sort(),
+    ).toEqual([
+      'customerId',
+      'dealershipId*',
+      'from*',
+      'serviceBayId',
+      'serviceTypeId',
+      'status',
+      'technicianId',
+      'to*',
+      'vehicleId',
+    ]);
+    expect(Object.keys(document.components.schemas)).toContain('AppointmentList');
+  });
+
   it('FR-9 error responses use the shared problem+json schema', () => {
     const response = document.paths['/api/v1/appointments']?.post?.responses['409'];
 
@@ -91,7 +129,7 @@ describe('API docs (e2e, FR-10)', () => {
   it('FR-9 every operation documents 500 INTERNAL_ERROR', () => {
     const operations = Object.values(document.paths).flatMap((path) => Object.values(path));
 
-    expect(operations.length).toBe(6);
+    expect(operations.length).toBe(8);
     for (const operation of operations) {
       expect(Object.keys(operation.responses)).toContain('500');
     }

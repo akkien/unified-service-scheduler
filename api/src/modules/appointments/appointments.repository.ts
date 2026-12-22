@@ -2,7 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { toLocalTime } from '../../common/time/to-local-time';
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import type { AssignedResource } from './booked-appointment';
+import {
+  type AppointmentStatus,
+  type AppointmentView,
+  type AssignedResource,
+  isAppointmentStatus,
+} from './appointment-view';
 import type { Interval } from './domain/interval';
 import { isIsoWeekday, type OpeningHours } from './domain/opening-hours';
 
@@ -29,6 +34,49 @@ const RESOURCE = { id: true, code: true, name: true } as const;
 
 export type InsertedAppointment = Prisma.AppointmentGetPayload<object>;
 
+/** List criteria of spec FR-5: appointments starting in `[from, to)`; each optional filter narrows the result (AND). */
+export interface AppointmentCriteria {
+  readonly dealershipId: string;
+  readonly from: Date;
+  readonly to: Date;
+  readonly status?: AppointmentStatus;
+  readonly serviceTypeId?: string;
+  readonly serviceBayId?: string;
+  readonly technicianId?: string;
+  readonly customerId?: string;
+  readonly vehicleId?: string;
+}
+
+/** What a read needs beside the row: assigned bay and technician, and the dealership time zone (A-11). */
+const VIEW_INCLUDE = {
+  serviceBay: { select: RESOURCE },
+  technician: { select: RESOURCE },
+  dealership: { select: { timeZone: true } },
+} as const satisfies Prisma.AppointmentInclude;
+
+type AppointmentWithResources = Prisma.AppointmentGetPayload<{ include: typeof VIEW_INCLUDE }>;
+
+function toView(row: AppointmentWithResources): AppointmentView {
+  if (!isAppointmentStatus(row.status)) {
+    throw new RangeError(`Invalid status ${row.status} for appointment ${row.id}`);
+  }
+  return {
+    id: row.id,
+    dealershipId: row.dealershipId,
+    customerId: row.customerId,
+    vehicleId: row.vehicleId,
+    serviceTypeId: row.serviceTypeId,
+    serviceBay: row.serviceBay,
+    technician: row.technician,
+    startTime: row.startAt,
+    endTime: row.endAt,
+    status: row.status,
+    createdAt: row.createdAt,
+    cancelledAt: row.cancelledAt,
+    timeZone: row.dealership.timeZone,
+  };
+}
+
 /** A `CONFIRMED` appointment overlapping the half-open interval (A-10, ADR-0007); cancelled rows never block (AC-10). */
 function overlapping(interval: Interval): Prisma.AppointmentWhereInput {
   return { status: 'CONFIRMED', startAt: { lt: interval.end }, endAt: { gt: interval.start } };
@@ -40,7 +88,7 @@ export const BOOKING_LOCK_TIMEOUT_MS = 4_000;
 /** Separate advisory-lock key spaces, so a dealership key can never equal a vehicle key and break the lock order (ADR-0009). */
 const LOCK_SPACE = { dealership: 1, vehicle: 2 } as const;
 
-/** Database access for booking (ADR-0003). Prisma only, except the advisory locks (ADR-0009), which Prisma cannot express. */
+/** Database access for booking and reads (ADR-0003). Prisma only, except the advisory locks (ADR-0009), which Prisma cannot express. */
 @Injectable()
 export class AppointmentsRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -155,6 +203,38 @@ export class AppointmentsRepository {
       orderBy: { code: 'asc' },
       select: RESOURCE,
     });
+  }
+
+  /** FR-4: one appointment with its bay, technician and dealership time zone. */
+  async findAppointment(id: string): Promise<AppointmentView | null> {
+    const row = await this.prisma.appointment.findUnique({ where: { id }, include: VIEW_INCLUDE });
+    return row === null ? null : toView(row);
+  }
+
+  async dealershipExists(id: string): Promise<boolean> {
+    return (await this.prisma.dealership.count({ where: { id } })) > 0;
+  }
+
+  /**
+   * FR-5: appointments of the dealership **starting** in `[from, to)` (end time not considered), sorted by start, then id.
+   * The `(dealership_id, start_at)` index bounds both ends of the window; filters left `undefined` are ignored by Prisma.
+   */
+  async listAppointments(criteria: AppointmentCriteria): Promise<AppointmentView[]> {
+    const rows = await this.prisma.appointment.findMany({
+      where: {
+        dealershipId: criteria.dealershipId,
+        startAt: { gte: criteria.from, lt: criteria.to },
+        status: criteria.status,
+        serviceTypeId: criteria.serviceTypeId,
+        serviceBayId: criteria.serviceBayId,
+        technicianId: criteria.technicianId,
+        customerId: criteria.customerId,
+        vehicleId: criteria.vehicleId,
+      },
+      include: VIEW_INCLUDE,
+      orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
+    });
+    return rows.map(toView);
   }
 
   /** Inserts a `CONFIRMED` appointment; the exclusion constraints reject a concurrent overlap (ADR-0003). */

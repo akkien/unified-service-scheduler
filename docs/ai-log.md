@@ -18,6 +18,39 @@ and copied here by `/feature complete`; decisions outside a feature are written 
 **Verification performed:** <tests run, manual checks, docs consulted>
 -->
 
+## 2026-12-22 — Feature `appointment-queries`
+
+**Tool / mode:** Claude Code (VS Code), `/feature load` (spec questions, scope change) → `start` → `test` → `complete`.
+
+**Key prompts:**
+
+- "What do from and to mean?" / "Where does the end time come from?" / "Who queries this — the customer or the dealership?" — the AI explained the
+  half-open window, `end = start + durationMinutes` (A-06, A-10) and the users (service advisor by id, service manager by list; spec §2, A-01).
+- "The list should only consider the start inside [from, to), not the end; and allow querying by service type, bay, customer, technician, vehicle
+  so the service manager can query freely." — changed FR-5 / AC-19 (start-only window, five extra AND filters); unknown dealership → `404`,
+  unmatched filter → empty list, tie-break by id; recorded in the spec, the feature spec and system-design §3.2.
+
+**AI mistakes:**
+
+- What: the e2e and docs-e2e tests were written after the controller, so they were never seen failing (unit tests were written first and seen
+  failing). | Detected by: AI self-check. | Fix: noted; the e2e tests assert exact rows, order and fields.
+- What: first draft of the e2e filter assertion was a nested ternary that could pass for a wrong order. | Detected by: AI self-check before
+  running. | Fix: an `ordered()` helper derives the FR-5 order (start, then id) from the fixture.
+
+**Debugging:**
+
+- Symptom: an offset like `+01:00` in `from` / `to` gives `400`. | Root cause: in a query string a raw `+` is decoded as a space. | How found:
+  writing the ADR-0007 offset e2e test. | Fix: documented in Swagger and `examples.http` (encode as `%2B`); e2e cases for both forms.
+
+**Rejected or changed proposals:**
+
+- Proposal: list appointments overlapping `[from, to)` with `status` as the only filter (original AC-19), plus a `startAt > from − 24 h` bound for
+  the index. | Decision: start-only window and five extra filters; the extra bound dropped as unnecessary. | Reason: engineer — the service
+  manager's view is "appointments starting in the window", queried freely.
+
+**Verification performed:** `yarn lint`, `yarn typecheck`, Prettier check, `yarn test` (304), `yarn test:int` (184), `yarn build`; unit and
+integration coverage of the new code (controller and service 100 % lines, repository 95 %: two lines guarded by DB CHECK constraints).
+
 ## 2026-12-22 — Feature `booking-concurrency`
 
 **Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → `test` → `review` (reviewer subagent, approve with nits) → fixes → second

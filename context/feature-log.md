@@ -11,6 +11,14 @@ Feature Roadmap in [project-overview.md](project-overview.md).
 - **Tests:** <n> unit, <n> integration / e2e
 -->
 
+## appointment-cancellation (2026-12-22)
+
+- **Built:** `POST /api/v1/appointments/{id}/cancel` — one conditional update (`CONFIRMED` and start > now, `now` from the `Clock`) decides the
+  cancel, the re-read builds the `200` or picks `404` / `409 APPOINTMENT_ALREADY_CANCELLED` / `422 APPOINTMENT_ALREADY_STARTED`; cancelled and
+  started → `409`, body ignored (spec FR-6); `CancellationService`; Swagger; `examples.http` 6d – 6f
+- **ACs covered:** AC-10 (via the real cancel), AC-20, AC-21; FR-6
+- **Tests:** 7 new unit (311 total), 13 new integration / e2e (197 total)
+
 ## appointment-queries (2026-12-22)
 
 - **Built:** `GET /api/v1/appointments/{id}` (incl. cancelled, `404 APPOINTMENT_NOT_FOUND`) and `GET /api/v1/appointments` — a dealership's

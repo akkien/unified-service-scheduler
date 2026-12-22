@@ -6,6 +6,7 @@ import { ClockModule } from './common/clock';
 import { envSchema } from './common/config/env.schema';
 import { ProblemDetailsFilter } from './common/filters/problem-details.filter';
 import { createValidationPipe } from './common/validation/validation.pipe';
+import { AvailabilityModule } from './modules/availability/availability.module';
 import { AppointmentsModule } from './modules/appointments/appointments.module';
 import { HealthModule } from './modules/health/health.module';
 import { ReferenceDataModule } from './modules/reference-data/reference-data.module';
@@ -40,6 +41,7 @@ export class AppModule {
         HealthModule,
         ReferenceDataModule,
         AppointmentsModule,
+        AvailabilityModule,
       ],
       providers: [
         { provide: APP_PIPE, useFactory: createValidationPipe },

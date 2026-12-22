@@ -9,6 +9,6 @@ import { CancellationService } from './cancellation.service';
 @Module({
   controllers: [AppointmentsController],
   providers: [BookingService, AppointmentQueryService, CancellationService, AppointmentsRepository],
-  exports: [BookingService],
+  exports: [BookingService, AppointmentsRepository],
 })
 export class AppointmentsModule {}

@@ -162,7 +162,7 @@ sequenceDiagram
 ### 3.2 Other flows
 - **Cancel:** one conditional update `UPDATE … SET status = 'CANCELLED', cancelled_at = now WHERE id = $1 AND status = 'CONFIRMED' AND start_at > now` (`now` from the injected `Clock`). Then the row is read back by id: if it changed, that is the `200` response; if not, the re-read chooses `404` / `409 already cancelled` (wins over started) / `422 already started`. Check and write are one atomic statement, so two concurrent cancels cannot both succeed (AC-21). The partial exclusion constraints immediately stop counting the row, so the slot is bookable again (AC-10, AC-20).
 - **Get / list:** simple reads; list selects appointments **starting** in `[from, to)` (spec FR-5), so the `(dealership_id, start_at)` index bounds both ends of the 31-day window; optional filters (status, service type, bay, technician, customer, vehicle) apply to the rows it returns.
-- **Availability (stretch):** for each 15-min start on the local date that passes the time policy, the slot is available if at least one bay and one qualified technician are free, computed from one range query per resource type for the day.
+- **Availability (stretch):** for each 15-min start on the local date that passes the booking time policy (the same function), the slot is available if at least one bay and one qualified technician are free for the whole interval, computed in memory from one range query of the day's `CONFIRMED` appointments (`(dealership_id, start_at)` index). Same `404` / `422 SERVICE_NOT_SUPPORTED_AT_DEALERSHIP` as booking; advisory — a booking still decides in its transaction (spec FR-11).
 
 ## 4. Technology choices
 

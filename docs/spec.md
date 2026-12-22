@@ -70,7 +70,7 @@ All endpoints are under `/api/v1`, JSON in/out. List endpoints (FR-5, FR-8) retu
 - **FR-8 Reference data (read-only)** — `GET /dealerships` (incl. time zone, opening hours as `{ weekday (ISO 1–7), opensAt, closesAt }` in local `HH:mm`; closed days absent), `GET /service-types`, `GET /customers` (incl. vehicles; no email — no authentication in this release, A-02). Used by the demo client.
 - **FR-9 Error model** — all errors are RFC 9457 `application/problem+json`: `type`, `title`, `status`, `detail`, `code` (catalogue below), `requestId`, optional `errors[]` for field validation. No stack traces or SQL. `type` is `about:blank` and `title` the HTTP status phrase (RFC 9457 §4.2.1); clients act on `code`. An unknown route → `404 ROUTE_NOT_FOUND`.
 - **FR-10 Operations** — `GET /health/live`, `GET /health/ready` (DB check), `GET /metrics` (Prometheus, stretch: AC-24), `GET /docs` (Swagger UI). Not versioned under `/api/v1`.
-- **FR-11 Availability (stretch)** — `GET /availability?dealershipId=&serviceTypeId=&date=YYYY-MM-DD` → start times (15-min grid, local date) where FR-2 steps 5–9 would pass (ignoring vehicle).
+- **FR-11 Availability (stretch)** — `GET /availability?dealershipId=&serviceTypeId=&date=YYYY-MM-DD` → start times (15-min grid, local date) where FR-2 steps 5–9 would pass (ignoring vehicle). Response `{ "data": [ { "startTime", "endTime" } ], "date", "timeZone" }` (UTC instants; no bay / technician — assigned at booking, A-09; the list is advisory). Unknown dealership / service type → `404`; a service no technician there is qualified for → `422 SERVICE_NOT_SUPPORTED_AT_DEALERSHIP`; a closed, past or beyond-horizon date → `200` with an empty `data`; malformed query → `400`.
 
 ### Error catalogue
 | HTTP | code |

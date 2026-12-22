@@ -40,6 +40,10 @@ GET {{api}}/service-types
 GET {{api}}/customers
 # Expect 200: customers by name with vehicles by VIN (id, vin, make, model); no email (A-02).
 
+### 0d. Bookable start times on @day before any booking (AC-26, stretch feature `availability-endpoint`)
+GET {{api}}/availability?dealershipId={{dealershipNorthside}}&serviceTypeId={{svcOil}}&date={{day}}
+# Expect 200, 37 slots from 08:00Z to 17:00Z (each endTime = start + 60 min), date {{day}}, timeZone Europe/London.
+
 ########################################################################
 ### 1. Successful booking (AC-01) — Northside, oil service, Mon 09:00 London
 # @name bookOk

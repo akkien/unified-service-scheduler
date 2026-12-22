@@ -18,6 +18,27 @@ and copied here by `/feature complete`; decisions outside a feature are written 
 **Verification performed:** <tests run, manual checks, docs consulted>
 -->
 
+## 2026-12-22 — Feature `availability-endpoint` (stretch)
+
+**Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → `complete` (no reviewer run).
+
+**Key prompts:**
+
+- "As proposed" for the three spec gaps the AI raised: a service nobody at the dealership is qualified for → `422
+  SERVICE_NOT_SUPPORTED_AT_DEALERSHIP` (same rule order as booking); response `{ data: [{ startTime, endTime }], date, timeZone }` without bay /
+  technician ids (A-09, advisory list); a closed, past or beyond-horizon date → `200` with empty `data`. Recorded in spec FR-11.
+
+**AI mistakes / changes:**
+
+- What: the plan's "one range query per resource type" became one query of the day's `CONFIRMED` appointments, filtered in memory. | Detected
+  by: AI design choice during implementation. | Fix: system-design §3.2 updated to match.
+- What: service / repository / controller tests (e2e) were written after the code; the domain unit tests were first and seen failing. |
+  Detected by: AI self-check. | Fix: noted; the e2e test books every returned slot to prove consistency with booking.
+
+**Verification performed:** `yarn lint`, `yarn typecheck`, Prettier check, `yarn test` (373), `yarn test:int` (249), `yarn build`; the
+docs contract tests passed for the new endpoint unchanged (only the endpoint list / count was updated); `examples.http` 0d on a fresh stack:
+37 slots 08:00Z–17:00Z.
+
 ## 2026-12-22 — Feature `api-docs-harness`
 
 **Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → `complete` (no reviewer run).

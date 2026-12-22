@@ -47,7 +47,7 @@ only when a **ServiceBay** and a **qualified Technician** of the requested deale
 | A-20 | Rules are configurable via env with the defaults above (granularity 15 min, horizon 90 days, max allocation attempts 3). | Change without code edits. |
 
 ## 5. Functional requirements
-All endpoints are under `/api/v1`, JSON in/out.
+All endpoints are under `/api/v1`, JSON in/out. List endpoints (FR-5, FR-8) return an envelope `{ "data": [ … ] }` (room for pagination later); single resources are returned unwrapped.
 
 - **FR-1 Book appointment** — `POST /appointments`, optional header `Idempotency-Key` (1–128 chars).
   Body: `dealershipId`, `serviceTypeId`, `customerId`, `vehicleId` (UUIDs), `startTime` (ISO-8601 with offset).
@@ -67,7 +67,7 @@ All endpoints are under `/api/v1`, JSON in/out.
 - **FR-5 List appointments** — `GET /appointments?dealershipId=&from=&to=&status=`; returns appointments overlapping `[from, to)`, sorted by `startTime` asc. `from < to`, window ≤ 31 days, `status` ∈ {`CONFIRMED`,`CANCELLED`} optional; violations → `400`.
 - **FR-6 Cancel** — `POST /appointments/{id}/cancel` → `200` with `status: CANCELLED`, `cancelledAt` set. Errors: `404 APPOINTMENT_NOT_FOUND`, `409 APPOINTMENT_ALREADY_CANCELLED`, `422 APPOINTMENT_ALREADY_STARTED` (start ≤ now). The transition happens at most once, even under concurrent cancel requests.
 - **FR-7 Idempotency** — key unseen → process normally and store key + SHA-256 of the canonical request body on the created appointment. Key seen with same body hash → return the stored appointment with `201` and header `Idempotent-Replayed: true` (even if since cancelled). Key seen with a different hash → `422 IDEMPOTENCY_KEY_REUSED`. Failed requests (4xx) do not store the key.
-- **FR-8 Reference data (read-only)** — `GET /dealerships` (incl. time zone, opening hours), `GET /service-types`, `GET /customers` (incl. vehicles). Used by the demo client.
+- **FR-8 Reference data (read-only)** — `GET /dealerships` (incl. time zone, opening hours as `{ weekday (ISO 1–7), opensAt, closesAt }` in local `HH:mm`; closed days absent), `GET /service-types`, `GET /customers` (incl. vehicles; no email — no authentication in this release, A-02). Used by the demo client.
 - **FR-9 Error model** — all errors are RFC 9457 `application/problem+json`: `type`, `title`, `status`, `detail`, `code` (catalogue below), `requestId`, optional `errors[]` for field validation. No stack traces or SQL. `type` is `about:blank` and `title` the HTTP status phrase (RFC 9457 §4.2.1); clients act on `code`. An unknown route → `404 ROUTE_NOT_FOUND`.
 - **FR-10 Operations** — `GET /health/live`, `GET /health/ready` (DB check), `GET /metrics` (Prometheus), `GET /docs` (Swagger UI). Not versioned under `/api/v1`.
 - **FR-11 Availability (stretch)** — `GET /availability?dealershipId=&serviceTypeId=&date=YYYY-MM-DD` → start times (15-min grid, local date) where FR-2 steps 5–9 would pass (ignoring vehicle).

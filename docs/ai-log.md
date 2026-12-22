@@ -18,6 +18,39 @@ and copied here by `/feature complete`; decisions outside a feature are written 
 **Verification performed:** <tests run, manual checks, docs consulted>
 -->
 
+## 2026-12-22 — Feature `reference-data-api`
+
+**Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → manual-test instructions → `complete` (no `/feature review` run).
+
+**Key prompts:**
+
+- Decisions on the AI's open questions: list responses wrapped in `{ "data": [...] }` as the convention for every list
+  endpoint (incl. `GET /appointments`), no customer email (no authentication, A-02), ordering by name / code / VIN /
+  weekday, opening hours as ISO weekday + local `HH:mm` — recorded in `docs/spec.md` (§5 intro, FR-8).
+- "I want to test manually, give me the steps" — the AI wrote Compose and local-dev run instructions with `curl` checks.
+
+**AI mistakes:**
+
+- What: response DTOs written as classes, built from object literals. | Detected by: `yarn lint`
+  (`no-unsafe-class-instance-assignment`); coding standards ask for interfaces. | Fix: interfaces; `api-docs-harness`
+  decides whether Swagger needs classes.
+- What: e2e test expected C2's vehicles in id order, but the agreed rule is VIN order. | Detected by: failing e2e test. |
+  Fix: expectation corrected (code was right).
+- What: ordering implemented twice (SQL `ORDER BY` and a JS sort), risking different collations. | Detected by: AI while
+  fixing the test. | Fix: ordering only in the repository.
+- What: a scripted edit to a unit test silently missed after Prettier had re-wrapped the lines. | Detected by: failing
+  unit test. | Fix: edited from the current file content.
+
+**Rejected or changed proposals:**
+
+- Proposal: bare JSON arrays for list endpoints. | Decision: `{ "data": [...] }` envelope. | Reason: engineer's choice —
+  room for pagination, one convention for all lists.
+
+**Verification performed:** 8 unit tests (mapper, envelope) and 10 e2e tests on a seeded PostgreSQL 17 (data and order
+of all three endpoints, every `examples.http` id returned, no email, `{ data }` envelope, `X-Request-Id`, write methods
+→ `404 ROUTE_NOT_FOUND`); `yarn lint`, `yarn typecheck`, Prettier, `yarn test` (85), `yarn test:int` (74), `yarn build`.
+Manual-test steps provided to the engineer; their outcome was not reported back to the AI.
+
 ## 2026-12-22 — Feature `seed-data`
 
 **Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → `complete` (no `/feature review` run).

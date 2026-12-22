@@ -7,6 +7,7 @@ import { envSchema } from './common/config/env.schema';
 import { ProblemDetailsFilter } from './common/filters/problem-details.filter';
 import { createValidationPipe } from './common/validation/validation.pipe';
 import { HealthModule } from './modules/health/health.module';
+import { ReferenceDataModule } from './modules/reference-data/reference-data.module';
 import { AppLoggerModule } from './observability/logger/logger.module';
 import { PrismaModule } from './prisma/prisma.module';
 
@@ -36,6 +37,7 @@ export class AppModule {
         ClockModule,
         PrismaModule,
         HealthModule,
+        ReferenceDataModule,
       ],
       providers: [
         { provide: APP_PIPE, useFactory: createValidationPipe },

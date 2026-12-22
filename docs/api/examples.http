@@ -25,14 +25,18 @@
 @vehicle4 = 40000000-0000-4000-8000-000000000004
 
 ########################################################################
-### 0. Reference data (AC-22)
+### 0. Reference data (AC-22) — lists are wrapped in { "data": [...] }
 GET {{api}}/dealerships
+# Expect 200: Northside Motors, Riverside Auto (by name), timeZone Europe/London,
+# openingHours [{ weekday (ISO 1–7), opensAt, closesAt }] in local HH:mm; closed days absent.
 
 ###
 GET {{api}}/service-types
+# Expect 200: BRAKE_INSPECTION 90, EV_BATTERY_CHECK 120, OIL_SERVICE 60, TYRE_REPLACEMENT 45 (by code; durationMinutes).
 
 ###
 GET {{api}}/customers
+# Expect 200: customers by name with vehicles by VIN (id, vin, make, model); no email (A-02).
 
 ########################################################################
 ### 1. Successful booking (AC-01) — Northside, oil service, Mon 09:00 London

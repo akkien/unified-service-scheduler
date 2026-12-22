@@ -1,13 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import type { PrismaClient } from '../../src/generated/prisma/client';
 import { seed } from '../../prisma/seed';
 import { SEED_IDS } from '../../prisma/seed-data';
 import { createPrismaClient, migrate, startPostgres, type TestDatabase } from '../support/db';
-
-const EXAMPLES_HTTP = join(__dirname, '..', '..', '..', 'docs', 'api', 'examples.http');
-const UUID_VARIABLE =
-  /^@(\w+)\s*=\s*([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\s*$/gm;
+import { exampleIdVariables } from '../support/examples-http';
 
 async function snapshot(prisma: PrismaClient): Promise<unknown> {
   return {
@@ -62,9 +57,7 @@ describe('Seed (AC-22)', () => {
   });
 
   it('AC-22 every UUID variable in docs/api/examples.http exists in the seeded data', async () => {
-    const variables = [...readFileSync(EXAMPLES_HTTP, 'utf8').matchAll(UUID_VARIABLE)].map(
-      ([, name, id]) => ({ name, id }),
-    );
+    const variables = exampleIdVariables();
     expect(variables.length).toBeGreaterThan(0);
 
     const seededIds = new Set(

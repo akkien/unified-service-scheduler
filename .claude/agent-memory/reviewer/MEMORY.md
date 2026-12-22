@@ -1,1 +1,1 @@
-- [Confirmed decisions](project_confirmed_decisions.md) — status text+CHECK, drift check, Prisma 7.10.1, lazy connect, neutral ConstraintViolation / no 23P01 name; don't re-flag
+- [Confirmed decisions](project_confirmed_decisions.md) — status text+CHECK, drift check, Prisma 7.10.1, lazy connect, neutral ConstraintViolation / no 23P01 name, lead-time rule, 24h horizon; don't re-flag

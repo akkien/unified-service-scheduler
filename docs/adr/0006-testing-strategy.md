@@ -9,7 +9,7 @@ exclusion constraints, concurrency, time zones) cannot be trusted with mocked da
 ## Decision
 | Layer | Tool | Scope | Command |
 |---|---|---|---|
-| Unit | Jest | Pure domain: interval overlap, time policy (past/horizon/alignment/opening hours/DST), error mapping, request hashing. Injected `Clock`. | `yarn test` |
+| Unit | Jest | Pure domain: interval overlap, time policy (past/lead time/horizon/alignment/opening hours/DST), error mapping, request hashing. Injected `Clock`. | `yarn test` |
 | Integration | Jest + Testcontainers (PostgreSQL 17) + Prisma migrate deploy | Repositories, constraints (direct overlapping insert rejected), allocation service, idempotency races. | `yarn test:int` |
 | E2E (HTTP) | Jest + Supertest on the Nest app + Testcontainers | Every AC's HTTP contract: status codes, problem+json, headers. | `yarn test:int` |
 | Concurrency | Same harness, `Promise.all` of N requests | AC-11, AC-17 concurrent same key. | `yarn test:int` |

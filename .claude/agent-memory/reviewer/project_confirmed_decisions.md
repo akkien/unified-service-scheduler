@@ -19,5 +19,11 @@ Confirmed intentional (constraint-error-mapping review, 2026-12-22):
 - `23P01` detected from `cause.code` only; constraint name NOT extracted (Prisma 7 exposes it only in message text); no regex on messages. Resource (bay/tech/vehicle) is derived by booking-allocation from re-selection.
 - `P2003` FK violations deliberately unmapped (→ 500). `$executeRaw` fallback from ADR-0002 not adopted (same fields).
 
+Confirmed intentional (scheduling-rules review, 2026-12-22):
+
+- Extra rule START_TIME_TOO_SOON (`start ≥ now + BOOKING_MIN_LEAD_MINUTES`, default 30, 0 disables) right after START_TIME_IN_PAST — user decision, not scope creep.
+- Horizon = absolute 90 × 24 h (not calendar days in dealership zone).
+- One DomainError subclass per scheduling code; domain/ may import framework-free `common/errors`.
+
 **Why:** caller stated these as made decisions; flagging them wastes review cycles.
 **How to apply:** skip these in future reviews unless the code contradicts them.

@@ -39,12 +39,12 @@ only when a **ServiceBay** and a **qualified Technician** of the requested deale
 | A-12 | Each dealership has at most one opening interval per ISO weekday (local time); missing weekday = closed. Appointments must fit entirely within the opening interval of their local start date (no overnight). Technician shifts = dealership opening hours. Holidays, leave and individual shifts are out of scope. | Realistic minimum. |
 | A-13 | Start time must be aligned to 15-minute boundaries in dealership local time (seconds and ms = 0). | Matches workshop scheduling. |
 | A-14 | No buffer between appointments; with half-open intervals, back-to-back bookings are allowed. | Simplicity; buffer is future work. |
-| A-15 | Start must be strictly after "now" and no later than now + 90 days. | Prevent past/garbage bookings. |
+| A-15 | Start must be strictly after "now", at least 30 minutes ahead (minimum lead time: `start ≥ now + 30 min`) and no later than now + 90 days (an absolute 90 × 24 h, not calendar days in the dealership zone). | Prevent past/garbage bookings; give the workshop time to prepare bay, technician and parts. |
 | A-16 | A successful booking is immediately `CONFIRMED` (no hold/pending state). | Requirement: "upon success, create a persistent Appointment record". |
 | A-17 | Cancellation is supported (`CONFIRMED → CANCELLED`), only before the appointment starts. Rescheduling = cancel + new booking. | Frees resources; reschedule out of scope. |
 | A-18 | A vehicle cannot have two overlapping `CONFIRMED` appointments (any dealership). | A car can't be in two bays at once. |
 | A-19 | Create supports an optional `Idempotency-Key` header (globally unique, stored with the appointment, kept indefinitely). | Safe client retries. |
-| A-20 | Rules are configurable via env with the defaults above (granularity 15 min, horizon 90 days, max allocation attempts 3). | Change without code edits. |
+| A-20 | Rules are configurable via env with the defaults above (granularity 15 min — must divide 60, minimum lead time 30 min — 0 disables the rule, horizon 90 days, max allocation attempts 3). | Change without code edits. |
 
 ## 5. Functional requirements
 All endpoints are under `/api/v1`, JSON in/out. List endpoints (FR-5, FR-8) return an envelope `{ "data": [ … ] }` (room for pagination later); single resources are returned unwrapped.
@@ -57,7 +57,7 @@ All endpoints are under `/api/v1`, JSON in/out. List endpoints (FR-5, FR-8) retu
   2. Idempotency key (FR-7)
   3. References exist: dealership, service type, customer, vehicle → `404 <ENTITY>_NOT_FOUND`
   4. Vehicle owned by customer → `422 VEHICLE_NOT_OWNED_BY_CUSTOMER`
-  5. Time rules, in order: `START_TIME_IN_PAST`, `START_TIME_TOO_FAR`, `START_TIME_NOT_ALIGNED`, `OUTSIDE_OPENING_HOURS` → `422`
+  5. Time rules, in order: `START_TIME_IN_PAST`, `START_TIME_TOO_SOON`, `START_TIME_TOO_FAR`, `START_TIME_NOT_ALIGNED`, `OUTSIDE_OPENING_HOURS` → `422`
   6. Dealership has ≥1 technician qualified for the service type → else `422 SERVICE_NOT_SUPPORTED_AT_DEALERSHIP`
   7. Vehicle has no overlapping confirmed appointment → else `409 VEHICLE_ALREADY_BOOKED`
   8. A bay of the dealership is free for `[start, end)` → else `409 NO_BAY_AVAILABLE`
@@ -78,7 +78,7 @@ All endpoints are under `/api/v1`, JSON in/out. List endpoints (FR-5, FR-8) retu
 | 400 | `VALIDATION_ERROR` |
 | 404 | `ROUTE_NOT_FOUND`, `DEALERSHIP_NOT_FOUND`, `SERVICE_TYPE_NOT_FOUND`, `CUSTOMER_NOT_FOUND`, `VEHICLE_NOT_FOUND`, `APPOINTMENT_NOT_FOUND` |
 | 409 | `VEHICLE_ALREADY_BOOKED`, `NO_BAY_AVAILABLE`, `NO_QUALIFIED_TECHNICIAN_AVAILABLE`, `CONCURRENT_BOOKING_CONFLICT`, `APPOINTMENT_ALREADY_CANCELLED` |
-| 422 | `VEHICLE_NOT_OWNED_BY_CUSTOMER`, `START_TIME_IN_PAST`, `START_TIME_TOO_FAR`, `START_TIME_NOT_ALIGNED`, `OUTSIDE_OPENING_HOURS`, `SERVICE_NOT_SUPPORTED_AT_DEALERSHIP`, `IDEMPOTENCY_KEY_REUSED`, `APPOINTMENT_ALREADY_STARTED` |
+| 422 | `VEHICLE_NOT_OWNED_BY_CUSTOMER`, `START_TIME_IN_PAST`, `START_TIME_TOO_SOON`, `START_TIME_TOO_FAR`, `START_TIME_NOT_ALIGNED`, `OUTSIDE_OPENING_HOURS`, `SERVICE_NOT_SUPPORTED_AT_DEALERSHIP`, `IDEMPOTENCY_KEY_REUSED`, `APPOINTMENT_ALREADY_STARTED` |
 | 500 | `INTERNAL_ERROR` |
 | 503 | `DATABASE_UNAVAILABLE` (`/health/ready` only) |
 
@@ -99,7 +99,7 @@ Default context unless stated: dealership D1 open Mon 08:00–18:00 local, servi
 - **AC-10 Cancelled appointments do not block** — Given a `CANCELLED` appointment occupies the interval; Then booking the same bay/technician/vehicle succeeds.
 - **AC-11 Concurrency** — Given exactly one bay and one qualified technician free; When 20 identical-slot requests (different vehicles) arrive concurrently; Then exactly one `201` and 19 `409` (`NO_BAY_AVAILABLE`/`NO_QUALIFIED_TECHNICIAN_AVAILABLE`/`CONCURRENT_BOOKING_CONFLICT`). Given 2 bays and 2 qualified technicians; Then exactly two `201`. In all cases the DB contains no overlapping `CONFIRMED` appointments per bay, technician or vehicle; the DB constraint itself rejects a direct overlapping insert.
 - **AC-12 Opening hours** — Ends exactly at closing (17:00–18:00) → `201`; ends after closing (17:30–18:30) → `422 OUTSIDE_OPENING_HOURS`; starts before opening (07:45) → `422`; closed weekday (Sunday) → `422`. Evaluated in dealership local time, including a DST-change date.
-- **AC-13 Time rules** — `startTime` without offset → `400`; start ≤ now → `422 START_TIME_IN_PAST`; start > now + 90 days → `422 START_TIME_TOO_FAR`; start not on a 15-min local boundary (e.g. 09:10, or 09:00:30) → `422 START_TIME_NOT_ALIGNED`. Request at `+02:00` offset for a London dealership is converted correctly.
+- **AC-13 Time rules** — `startTime` without offset → `400`; start ≤ now → `422 START_TIME_IN_PAST`; now < start < now + 30 min → `422 START_TIME_TOO_SOON` (start exactly at now + 30 min is accepted, e.g. a 08:15 slot can be booked until 07:45:00.000); start > now + 90 days → `422 START_TIME_TOO_FAR`; start not on a 15-min local boundary (e.g. 09:10, or 09:00:30) → `422 START_TIME_NOT_ALIGNED`. Request at `+02:00` offset for a London dealership is converted correctly.
 - **AC-14 Validation** — missing field, non-UUID id, unparsable date, or unknown extra property → `400 VALIDATION_ERROR` with `errors[]` naming the fields.
 - **AC-15 Unknown references** — unknown dealership/service type/customer/vehicle id → `404` with the matching `*_NOT_FOUND` code.
 - **AC-16 Ownership** — vehicle not owned by the given customer → `422 VEHICLE_NOT_OWNED_BY_CUSTOMER`.

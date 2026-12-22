@@ -18,6 +18,46 @@ and copied here by `/feature complete`; decisions outside a feature are written 
 **Verification performed:** <tests run, manual checks, docs consulted>
 -->
 
+## 2026-12-22 — Feature `scheduling-rules`
+
+**Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → `test` → `review` (reviewer subagent) → `complete`.
+
+**Key prompts:**
+
+- "Do we allow booking right before the slot? The workshop needs time to prepare — e.g. a 08:15 slot must be booked by
+  07:45" — led to a new minimum lead time rule: `start ≥ now + BOOKING_MIN_LEAD_MINUTES` (default 30, 0 disables),
+  new code `START_TIME_TOO_SOON` (`422`) checked right after `START_TIME_IN_PAST` (spec A-15, A-20, FR-2, AC-13).
+- Decisions on open questions: horizon = absolute 90 × 24 h (not calendar days in the dealership zone); one error class
+  per code.
+- "Explain the feature and its rules" — the AI wrote a rule-by-rule explanation.
+- "Test other lead times (60 min, 24 h) and other granularities (10, 30 min)" — boundary tests added for each value.
+
+**AI mistakes:**
+
+- What: the load plan kept the spec's "start > now" without questioning it, so a slot could be booked 1 ms before it
+  starts. | Detected by: engineer. | Fix: lead time rule above.
+- What: a malformed `HH:mm` passed `NaN` to Luxon `DateTime.fromObject`, which throws its own `InvalidArgumentError`
+  instead of returning an invalid DateTime. | Detected by: unit test (expected `RangeError`). | Fix: validate `HH:mm`
+  before calling Luxon.
+- What: `if (!value.isValid)` does not narrow `DateTime<boolean>` to `DateTime<true>` in @types/luxon. | Detected by:
+  `yarn typecheck`. | Fix: small `isValidDateTime` type guard.
+- What: `invalidExplanation ?? 'unknown reason'` left a branch no input can reach. | Detected by: coverage report (100 %
+  branch goal). | Fix: use `invalidReason`.
+- What: Zod's deprecated `refine(..., { message })`. | Detected by: `yarn lint` (`no-deprecated`). | Fix: Zod 4
+  `{ error }`.
+- What (review NITs, all fixed): spec A-20 did not say lead time 0 disables the rule; a granularity not dividing 60
+  (e.g. 45) would give odd minute-of-day slots; `weekday: number` instead of an ISO weekday type. | Detected by: reviewer
+  subagent. | Fix: A-20 wording; env schema accepts only divisors of 60; `IsoWeekday` union.
+
+**Rejected or changed proposals:**
+
+- Proposal: fold "too close to now" into `START_TIME_IN_PAST`. | Decision: separate `START_TIME_TOO_SOON`. | Reason: a
+  client would otherwise report "time has passed" for a future slot.
+
+**Verification performed:** `yarn lint`, `yarn typecheck`, Prettier check, `yarn test` (188), `yarn test:int` (74),
+`yarn build`; 100 % statement / branch coverage of `modules/appointments/domain/`; reviewer subagent: approved with 3 NITs
+(fixed); Luxon DST-gap / ambiguous-time behaviour checked in the Luxon 3.7.2 docs.
+
 ## 2026-12-22 — Feature `reference-data-api`
 
 **Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → manual-test instructions → `complete` (no `/feature review` run).

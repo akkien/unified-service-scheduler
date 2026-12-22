@@ -12,6 +12,7 @@ const EXAMPLE_ENV = {
   DATABASE_URL:
     'postgresql://scheduler:change-me-local-only@localhost:5432/scheduler?schema=public',
   BOOKING_SLOT_GRANULARITY_MINUTES: '15',
+  BOOKING_MIN_LEAD_MINUTES: '30',
   BOOKING_HORIZON_DAYS: '90',
   BOOKING_MAX_ALLOCATION_ATTEMPTS: '3',
   OTEL_SDK_DISABLED: 'false',
@@ -42,6 +43,7 @@ describe('envSchema', () => {
       POSTGRES_PORT: 5432,
       DATABASE_URL: EXAMPLE_ENV.DATABASE_URL,
       BOOKING_SLOT_GRANULARITY_MINUTES: 15,
+      BOOKING_MIN_LEAD_MINUTES: 30,
       BOOKING_HORIZON_DAYS: 90,
       BOOKING_MAX_ALLOCATION_ATTEMPTS: 3,
       OTEL_SDK_DISABLED: false,
@@ -54,6 +56,7 @@ describe('envSchema', () => {
     const env = envSchema.parse({ DATABASE_URL: EXAMPLE_ENV.DATABASE_URL });
 
     expect(env.BOOKING_SLOT_GRANULARITY_MINUTES).toBe(15);
+    expect(env.BOOKING_MIN_LEAD_MINUTES).toBe(30);
     expect(env.BOOKING_HORIZON_DAYS).toBe(90);
     expect(env.BOOKING_MAX_ALLOCATION_ATTEMPTS).toBe(3);
   });
@@ -65,6 +68,37 @@ describe('envSchema', () => {
     expect(env.PORT).toBe(3000);
     expect(env.LOG_LEVEL).toBe('info');
     expect(env.POSTGRES_PASSWORD).toBeUndefined();
+  });
+
+  it.each(['1', '5', '10', '20', '30', '60'])(
+    'A-20 accepts BOOKING_SLOT_GRANULARITY_MINUTES=%s (divides 60)',
+    (value) => {
+      expect(
+        envSchema.parse({ ...EXAMPLE_ENV, BOOKING_SLOT_GRANULARITY_MINUTES: value })
+          .BOOKING_SLOT_GRANULARITY_MINUTES,
+      ).toBe(Number(value));
+    },
+  );
+
+  it.each(['7', '45', '90'])(
+    'A-20 rejects BOOKING_SLOT_GRANULARITY_MINUTES=%s (does not divide 60)',
+    (value) => {
+      expect(failingKeys({ ...EXAMPLE_ENV, BOOKING_SLOT_GRANULARITY_MINUTES: value })).toEqual([
+        'BOOKING_SLOT_GRANULARITY_MINUTES',
+      ]);
+    },
+  );
+
+  it('A-15 accepts BOOKING_MIN_LEAD_MINUTES=0 (lead time rule disabled)', () => {
+    expect(
+      envSchema.parse({ ...EXAMPLE_ENV, BOOKING_MIN_LEAD_MINUTES: '0' }).BOOKING_MIN_LEAD_MINUTES,
+    ).toBe(0);
+  });
+
+  it.each(['-1', '7.5', 'thirty'])('A-15 rejects BOOKING_MIN_LEAD_MINUTES=%s', (value) => {
+    expect(failingKeys({ ...EXAMPLE_ENV, BOOKING_MIN_LEAD_MINUTES: value })).toEqual([
+      'BOOKING_MIN_LEAD_MINUTES',
+    ]);
   });
 
   it('splits CORS_ORIGINS on commas and trims each origin', () => {

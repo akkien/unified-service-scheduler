@@ -2,6 +2,11 @@ import { z } from 'zod';
 
 const port = z.coerce.number().int().min(1).max(65535);
 const positiveInt = z.coerce.number().int().positive();
+const nonNegativeInt = z.coerce.number().int().nonnegative();
+/** Slots repeat every hour on the local clock only when the granularity divides 60 (spec A-13, A-20). */
+const divisorOf60 = positiveInt.refine((minutes) => 60 % minutes === 0, {
+  error: 'must divide 60 (1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30 or 60)',
+});
 const commaSeparatedUrls = z
   .string()
   .transform((value) =>
@@ -29,7 +34,8 @@ export const envSchema = z.object({
   POSTGRES_PORT: port.optional(),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
 
-  BOOKING_SLOT_GRANULARITY_MINUTES: positiveInt.default(15),
+  BOOKING_SLOT_GRANULARITY_MINUTES: divisorOf60.default(15),
+  BOOKING_MIN_LEAD_MINUTES: nonNegativeInt.default(30),
   BOOKING_HORIZON_DAYS: positiveInt.default(90),
   BOOKING_MAX_ALLOCATION_ATTEMPTS: positiveInt.default(3),
 

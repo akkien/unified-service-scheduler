@@ -23,7 +23,7 @@ with rationale, are in [spec §4](spec.md#4-assumptions-confirmed-2026-12-20) (A
 | Bays and technicians belong to one dealership; bays are interchangeable; "qualified" = a technician ↔ service-type row (A-03, A-07, A-08) | Composite FKs enforce dealership scope; qualification is a join table (section 7) |
 | Fixed duration per service type; bay and technician are both held for `[start, start + duration)` (A-06, A-10) | Half-open ranges everywhere; back-to-back bookings are legal (A-14) |
 | The system auto-assigns the free bay and technician with the lowest `code` (A-09) | Deterministic allocation, easy to test; no resource choice in the API |
-| Each dealership has an IANA time zone and one opening interval per weekday; starts are 15-min aligned, in the future and ≤ 90 days ahead (A-11 – A-13, A-15) | Store UTC, evaluate rules in local time with Luxon (ADR-0007) |
+| Each dealership has an IANA time zone and one opening interval per weekday; starts are 15-min aligned, ≥ 30 min ahead (lead time) and ≤ 90 days ahead (A-11 – A-13, A-15) | Store UTC, evaluate rules in local time with Luxon (ADR-0007) |
 | A vehicle cannot be in two overlapping confirmed appointments, at any dealership (A-18) | Third exclusion constraint on `vehicle_id` (section 8) |
 | Booking is immediately `CONFIRMED`; cancellation before start frees the slot (A-16, A-17) | No hold state; exclusion constraints count only `CONFIRMED` rows |
 | Create accepts an optional `Idempotency-Key` (A-19) | Key + request hash stored on the appointment row (ADR-0008) |
@@ -84,7 +84,7 @@ Runtime topology in Docker Compose: `api`, `postgres`; `prometheus` and `jaeger`
 | **Correlation middleware** | Accepts or generates `X-Request-Id`, binds it to the logger and the response; adds trace ids. |
 | **ValidationPipe + exception filter** | Whitelists and validates DTOs (`400`); maps domain errors to RFC 9457 problem+json with stable `code` (spec FR-9). |
 | **Appointments module** | `AppointmentsController` (thin) → `BookingService` (orchestration, transaction, retry) → `AppointmentsRepository` (overlap queries, insert, cancel). Owns idempotency (ADR-0008). |
-| **Scheduling domain** | Pure TypeScript: half-open interval maths, time policy (past, horizon, 15-min alignment, opening hours in dealership time zone), error types. No framework imports; fully unit-tested. |
+| **Scheduling domain** | Pure TypeScript: half-open interval maths, time policy (past, lead time, horizon, 15-min alignment, opening hours in dealership time zone), error types. No framework imports; fully unit-tested. |
 | **Reference-data module** | Read-only endpoints for dealerships (with opening hours), service types and customers/vehicles (FR-8). |
 | **Availability module** *(stretch)* | Computes bookable start times for a day by reusing the domain rules and repository overlap queries (FR-11). |
 | **Health module** | Liveness and readiness (DB ping) for orchestrators (FR-10). |
@@ -101,7 +101,7 @@ Runtime topology in Docker Compose: `api`, `postgres`; `prometheus` and `jaeger`
 3. DTO validation; malformed input stops here (`400`).
 4. `BookingService` checks the idempotency key (replay / `422` / continue).
 5. Loads dealership (+ opening hours, time zone), service type, customer, vehicle (`404`), checks ownership (`422`).
-6. Domain time policy computes `end = start + duration` and validates past / horizon / alignment / opening hours in local time (`422`).
+6. Domain time policy computes `end = start + duration` and validates past / lead time / horizon / alignment / opening hours in local time (`422`).
 7. Checks the dealership has any qualified technician (`422`).
 8. Inside a transaction: vehicle overlap check, select free bays and free qualified technicians (ordered by `code`), insert the appointment with the first pair. The DB exclusion constraints reject any overlap a concurrent transaction created; on `23P01` the attempt is retried (section 8).
 9. Commit → `201` + `Location`; metrics `booking_requests_total{outcome}` and a structured outcome log are emitted.

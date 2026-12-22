@@ -31,7 +31,7 @@ concurrent requests by PostgreSQL exclusion constraints.
 ## Requirements
 
 - Docker 24+ with Docker Compose v2 (enough to run everything).
-- For local development without containers: Node.js 24 LTS with Corepack enabled (`corepack enable`); Yarn 4 is
+- For local development without containers: Node.js 24 LTS (24.15+) with Corepack enabled (`corepack enable`); Yarn 4 is
   pinned by the `packageManager` field in `api/package.json`.
 - Integration tests use Testcontainers → Docker must be running.
 
@@ -70,7 +70,7 @@ yarn start:dev
 cd api
 yarn test        # unit tests (pure domain logic)
 yarn test:int    # integration + e2e + concurrency tests against real PostgreSQL (Testcontainers)
-yarn jest path/to/file.spec.ts
+yarn test path/to/file.spec.ts   # one unit test file (yarn test:int for test/ files)
 yarn lint && yarn typecheck
 ```
 

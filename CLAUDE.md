@@ -18,7 +18,8 @@ Architecture: `docs/system-design.md`. Reference table: `context/project-overvie
 
 ## Commands
 
-> Created by the `api-scaffold` and `containerization` features; until then these scripts do not exist. Keep this block accurate.
+> Run from `api/`. Exist now: install, dev server, tests, lint, typecheck, build (`api-scaffold`). Docker, migrate and seed
+> arrive with `containerization`, `database-schema` and `seed-data`. Keep this block accurate.
 
 - **Full stack**: `docker compose up --build` (api + postgres); add `--profile observability` for prometheus + jaeger once added
 - **Infra only**: `docker compose up -d postgres`
@@ -28,7 +29,8 @@ Architecture: `docs/system-design.md`. Reference table: `context/project-overvie
 - **Dev server**: `yarn start:dev` (runs on `http://localhost:3000`)
 - **Unit tests**: `yarn test`
 - **Integration / e2e tests**: `yarn test:int` (needs Docker for Testcontainers)
-- **Single test file**: `yarn jest src/modules/appointments/domain/time-policy.spec.ts`
+- **Single test file**: `yarn test src/common/clock/fixed-clock.spec.ts` / `yarn test:int test/smoke.int-spec.ts`
+  (not bare `yarn jest`: the scripts set `NODE_OPTIONS=--experimental-vm-modules`, which Jest needs to load the ESM-only NestJS 12 packages)
 - **Lint / typecheck**: `yarn lint` / `yarn typecheck`
 - **Build**: `yarn build`
 

@@ -1,0 +1,41 @@
+import { z } from 'zod';
+
+const port = z.coerce.number().int().min(1).max(65535);
+const positiveInt = z.coerce.number().int().positive();
+const commaSeparatedUrls = z
+  .string()
+  .transform((value) =>
+    value
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean),
+  )
+  .pipe(z.array(z.url()));
+
+/**
+ * Every key in `.env.example`, validated at startup (spec A-20). Non-secret keys default to the
+ * `.env.example` values; DATABASE_URL has no default because it carries credentials.
+ * POSTGRES_* are consumed by docker-compose only, so they are optional here but checked when set.
+ */
+export const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: port.default(3000),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  CORS_ORIGINS: commaSeparatedUrls.default(['http://localhost:5173']),
+
+  POSTGRES_USER: z.string().min(1).optional(),
+  POSTGRES_PASSWORD: z.string().min(1).optional(),
+  POSTGRES_DB: z.string().min(1).optional(),
+  POSTGRES_PORT: port.optional(),
+  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+
+  BOOKING_SLOT_GRANULARITY_MINUTES: positiveInt.default(15),
+  BOOKING_HORIZON_DAYS: positiveInt.default(90),
+  BOOKING_MAX_ALLOCATION_ATTEMPTS: positiveInt.default(3),
+
+  OTEL_SDK_DISABLED: z.stringbool().default(false),
+  OTEL_SERVICE_NAME: z.string().min(1).default('unified-service-scheduler-api'),
+  OTEL_EXPORTER_OTLP_ENDPOINT: z.url().default('http://localhost:4318'),
+});
+
+export type Env = z.infer<typeof envSchema>;

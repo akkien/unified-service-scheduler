@@ -20,7 +20,7 @@ Full goal, users and user stories: [docs/spec.md §1–§3](../docs/spec.md).
 
 - Node.js 24 LTS, TypeScript (strict), NestJS, Yarn 4 (Corepack).
 - PostgreSQL 17 + Prisma ORM; exclusion constraints in hand-written SQL migrations (ADR-0002, ADR-0003).
-- class-validator / class-transformer, `@nestjs/swagger` (OpenAPI at `/docs`).
+- class-validator / class-transformer, `@nestjs/swagger` (OpenAPI at `/docs`); Zod for env validation (`@nestjs/config` `validationSchema`).
 - Luxon for time-zone maths (ADR-0007).
 - Jest + Supertest + Testcontainers (ADR-0006).
 - nestjs-pino, prom-client, OpenTelemetry → Jaeger (ADR-0005; tracing is a stretch feature).

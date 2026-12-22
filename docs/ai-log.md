@@ -18,6 +18,39 @@ and copied here by `/feature complete`; decisions outside a feature are written 
 **Verification performed:** <tests run, manual checks, docs consulted>
 -->
 
+## 2026-12-22 — Feature `api-scaffold`
+
+**Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → `test` → `complete`.
+
+**Key prompts:** "Use Zod for env validation, as in the NestJS configuration docs" (overriding the AI's class-validator
+proposal).
+
+**AI mistakes:**
+
+- What: dependencies first installed with a global Yarn 1 binary instead of the Corepack-pinned Yarn 4. | Detected by:
+  checking the Yarn version / lockfile during setup. | Fix: run through Corepack (`packageManager: yarn@4.19.0`), Yarn 4
+  `yarn.lock` committed.
+- What: env test helper reported list-item errors as `CORS_ORIGINS.1`, so the "error lists every failing key" assertion
+  did not match the top-level key. | Detected by: failing unit test. | Fix: helper maps an issue path to its top-level key.
+- What: custom `validate` function (`validate-env.ts`) planned, although `@nestjs/config` accepts the Zod schema directly.
+  | Detected by: reading the NestJS configuration docs during implementation. | Fix: `validationSchema: envSchema`;
+  `validate-env.ts` dropped, tests moved to `env.schema.spec.ts`.
+
+**Debugging:**
+
+- Symptom: Jest could not load NestJS 12 packages. | Root cause: NestJS 12 ships ESM-only. | How found: Jest error
+  output. | Fix: `test` / `test:int` scripts set `NODE_OPTIONS=--experimental-vm-modules`; CLAUDE.md says to run single
+  files via `yarn test <file>`, not bare `yarn jest`.
+
+**Rejected or changed proposals:**
+
+- Proposal: class-validator for env validation (reuse an existing dependency). | Decision: Zod. | Reason: user's choice
+  per the NestJS configuration docs; inferred `Env` type without decorator classes.
+
+**Verification performed:** `yarn lint`, `yarn typecheck`, `yarn test --coverage` (28 tests, 100 % lines),
+`yarn test:int` (Testcontainers PostgreSQL 17 smoke test), `yarn build`; CLAUDE.md, README and project-overview checked
+against the scripts.
+
 ## 2026-12-21 — Package manager: npm → Yarn 4
 
 **Tool / mode:** Claude Code (VS Code), repo-wide review-and-replace.

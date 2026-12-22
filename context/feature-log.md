@@ -11,6 +11,14 @@ Feature Roadmap in [project-overview.md](project-overview.md).
 - **Tests:** <n> unit, <n> integration / e2e
 -->
 
+## idempotent-booking (2026-12-22)
+
+- **Built:** optional `Idempotency-Key` on `POST /api/v1/appointments` (1–128 printable ASCII); key + SHA-256 of the body as received stored with
+  the appointment; replay (`201`, `Idempotent-Replayed: true`, even if cancelled), `422 IDEMPOTENCY_KEY_REUSED`, no key stored on 4xx; key checked
+  at FR-2 step 2 and again inside the transaction after the ADR-0009 locks, `P2002` re-read; Swagger; ADR-0008 implementation note
+- **ACs covered:** AC-17; FR-1 (header), FR-7
+- **Tests:** 27 new unit (338 total), 20 new integration / e2e (217 total)
+
 ## appointment-cancellation (2026-12-22)
 
 - **Built:** `POST /api/v1/appointments/{id}/cancel` — one conditional update (`CONFIRMED` and start > now, `now` from the `Clock`) decides the

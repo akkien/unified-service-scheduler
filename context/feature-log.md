@@ -11,6 +11,14 @@ Feature Roadmap in [project-overview.md](project-overview.md).
 - **Tests:** <n> unit, <n> integration / e2e
 -->
 
+## api-docs-harness (2026-12-22)
+
+- **Built:** Swagger examples per problem code and contract tests over every operation / schema; `examples.http` with an `# Expect` line on every
+  request, verified on a fresh stack (34/34); `scripts/concurrent-booking.sh` (bash + curl + xargs, `bash -n` in CI); fix: unknown routes
+  outside `/api/v1` return `404 ROUTE_NOT_FOUND` problem+json with `X-Request-Id`. Clean-clone README check deferred (engineer)
+- **ACs covered:** FR-9, FR-10 (contract), AC-23 (header on early rejections); AC-11 demo script
+- **Tests:** 2 new unit (355 total), 7 new integration / e2e (234 total)
+
 ## booking-outcome-log (2026-12-22)
 
 - **Built:** one `booking.outcome` JSON log line per `POST /api/v1/appointments` response (outcome `confirmed` / `replayed` / error code,

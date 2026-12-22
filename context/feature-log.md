@@ -11,6 +11,14 @@ Feature Roadmap in [project-overview.md](project-overview.md).
 - **Tests:** <n> unit, <n> integration / e2e
 -->
 
+## booking-endpoint (2026-12-22)
+
+- **Built:** `POST /api/v1/appointments` (DTO with `@IsOffsetDateTime` for an RFC 3339 `startTime` with explicit offset; thin controller → `201` +
+  `Location`); `@nestjs/swagger` with Swagger UI at `/docs` and `/docs-json`, every endpoint documented incl. problem+json errors (rule: every endpoint
+  ships with its Swagger docs); `examples.http` `START_TIME_TOO_SOON` request, verified on a fresh Compose stack
+- **ACs covered:** AC-01 – AC-10, AC-12 – AC-16 at HTTP level; FR-1, FR-9, FR-10
+- **Tests:** 47 new unit (265 total), 40 new integration / e2e (149 total)
+
 ## booking-allocation (2026-12-22)
 
 - **Built:** `AppointmentsModule` with `BookingService` + `AppointmentsRepository` (Prisma only): FR-2 steps 3–6 once outside the transaction,

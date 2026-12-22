@@ -11,6 +11,14 @@ Feature Roadmap in [project-overview.md](project-overview.md).
 - **Tests:** <n> unit, <n> integration / e2e
 -->
 
+## appointment-queries (2026-12-22)
+
+- **Built:** `GET /api/v1/appointments/{id}` (incl. cancelled, `404 APPOINTMENT_NOT_FOUND`) and `GET /api/v1/appointments` — a dealership's
+  appointments **starting** in `[from, to)` (≤ 31 days), sorted by start then id, with optional AND filters status, service type, bay, technician,
+  customer, vehicle; unknown dealership `404`; Swagger for both; spec FR-5 / AC-19 changed to the start-only window and extra filters
+- **ACs covered:** AC-18, AC-19; FR-4, FR-5
+- **Tests:** 35 new unit (304 total), 31 new integration / e2e (184 total)
+
 ## booking-concurrency (2026-12-22)
 
 - **Built:** HTTP-level concurrency test (20 parallel bookings × 10 rounds, 1-bay and 2-bay scenarios, overlap self-join, no `500`); transaction-scoped

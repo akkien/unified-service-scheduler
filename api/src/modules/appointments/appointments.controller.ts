@@ -67,6 +67,7 @@ export class AppointmentsController {
     description:
       'Makes a retry safe (FR-7): the same key with the same body (same field order and values) replays the first result; ' +
       'with another body → 422 IDEMPOTENCY_KEY_REUSED. 1–128 printable ASCII characters without spaces.',
+    example: 'demo-ok-001',
     schema: {
       type: 'string',
       minLength: 1,
@@ -170,7 +171,11 @@ export class AppointmentsController {
   }
 
   @Get(':id')
-  @ApiOperation({ summary: 'Get an appointment by id' })
+  @ApiOperation({
+    summary: 'Get an appointment by id',
+    description:
+      'The appointment with its bay, technician, UTC times and the dealership time zone; cancelled ones too (status CANCELLED, cancelledAt set).',
+  })
   @ApiOkResponse({ type: AppointmentResponseDoc })
   @ApiProblemResponses(
     { status: 400, codes: [E.VALIDATION_ERROR] },

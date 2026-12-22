@@ -201,6 +201,29 @@ describe('HTTP foundation (e2e)', () => {
     });
   });
 
+  it.each([
+    ['outside the /api/v1 prefix', 'get', '/does-not-exist'],
+    ['a stretch endpoint not built yet', 'get', '/metrics'],
+    ['under an excluded path', 'get', '/health/unknown'],
+    ['a wrong method on an excluded route', 'post', '/health/live'],
+  ] as const)(
+    'FR-9 AC-23 unknown route %s → 404 ROUTE_NOT_FOUND problem+json with X-Request-Id',
+    async (_, method, path) => {
+      const res = await request(app.getHttpServer())
+        [method](path)
+        .set('X-Request-Id', 'outside-1')
+        .expect(404);
+
+      expect(res.headers['content-type']).toMatch(/^application\/problem\+json/);
+      expect(res.headers['x-request-id']).toBe('outside-1');
+      expect(res.body).toMatchObject({
+        status: 404,
+        code: 'ROUTE_NOT_FOUND',
+        requestId: 'outside-1',
+      });
+    },
+  );
+
   it('FR-9 unexpected error → 500 INTERNAL_ERROR with no stack trace or SQL', async () => {
     const res = await request(app.getHttpServer()).get('/api/v1/samples/boom').expect(500);
     const serialized = JSON.stringify(res.body);

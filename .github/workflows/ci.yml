@@ -55,6 +55,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Shell scripts parse (bash -n)
+        run: bash -n scripts/concurrent-booking.sh
+
       - name: Start stack
         run: |
           cp .env.example .env

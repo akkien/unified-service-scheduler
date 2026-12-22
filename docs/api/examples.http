@@ -4,7 +4,8 @@
 # IDs below MUST match api/prisma/seed-data.ts (checked by api/test/db/seed.int-spec.ts). Scenarios map to AC ids in docs/spec.md.
 # Dates: @day must be a Monday in the future and within 90 days (A-15), @nextDay the day after it. Update both before a demo.
 # Run the scenarios top to bottom on a fresh DB (`docker compose down -v && docker compose up --build`) — later ones depend on earlier bookings.
-# Full contract: http://localhost:3000/docs (OpenAPI generated from code, feature `api-docs-harness`).
+# Full contract: http://localhost:3000/docs (OpenAPI generated from code; every problem code has a selectable example).
+# Every request ends with an `# Expect` line; checked against a freshly seeded stack (feature `api-docs-harness`).
 
 @baseUrl = http://localhost:3000
 @api = {{baseUrl}}/api/v1
@@ -73,9 +74,11 @@ Idempotency-Key: demo-ok-001
 
 ### 1c. Get it back (AC-18)
 GET {{api}}/appointments/{{bookOk.response.body.id}}
+# Expect 200, the same body as the 201 of 1 (BAY-01, TECH-01, CONFIRMED, cancelledAt null).
 
 ### 1d. Unknown id → 404 APPOINTMENT_NOT_FOUND (AC-18)
 GET {{api}}/appointments/99999999-0000-4000-8000-000000000000
+# Expect 404, code APPOINTMENT_NOT_FOUND.
 
 ### 1e. Same Idempotency-Key + a different body → 422 IDEMPOTENCY_KEY_REUSED (AC-17)
 POST {{api}}/appointments
@@ -273,8 +276,8 @@ Content-Type: application/json
 ### 5. Two requests for the same slot (AC-11)
 # Riverside has one bay and one technician. Send 5a and 5b at the same time:
 # exactly one gets 201, the other 409 (NO_BAY_AVAILABLE or CONCURRENT_BOOKING_CONFLICT).
-# An .http file sends requests sequentially, so it only shows the end state. For a real parallel run:
-#   scripts/concurrent-booking.sh   (feature `api-docs-harness`; curl + xargs -P)
+# An .http file sends requests sequentially, so it only shows the end state. For a real parallel run (4 requests, Riverside 16:00):
+#   DAY=2027-01-11 scripts/concurrent-booking.sh   (bash + curl + xargs -P; exit code 0 when exactly one was booked)
 # The authoritative proof is the automated concurrency test (feature `booking-concurrency`).
 POST {{api}}/appointments
 Content-Type: application/json
@@ -286,6 +289,7 @@ Content-Type: application/json
   "vehicleId": "{{vehicle2}}",
   "startTime": "{{day}}T13:00:00+00:00"
 }
+# Expect 201 (BAY-01, TECH-01; endTime 13:45Z).
 
 ### 5b.
 POST {{api}}/appointments
@@ -298,18 +302,22 @@ Content-Type: application/json
   "vehicleId": "{{vehicle4}}",
   "startTime": "{{day}}T13:00:00+00:00"
 }
+# Expect 409, code NO_BAY_AVAILABLE (sent after 5a; in parallel, CONCURRENT_BOOKING_CONFLICT is also possible).
 
 ########################################################################
 ### 6. List and cancel
 # 6a. Appointments starting on @day at Northside, [from, to) half-open (AC-19)
 GET {{api}}/appointments?dealershipId={{dealershipNorthside}}&from={{day}}T00:00:00Z&to={{nextDay}}T00:00:00Z&status=CONFIRMED
+# Expect 200, data: 3 appointments (1 at 09:00, 2a at 09:00, 3a at 11:00), sorted by startTime.
 
 ### 6b. Filters combine with AND: vehicle 1 on @day (AC-19); also serviceTypeId, serviceBayId, technicianId, customerId
 # An offset other than Z must encode + as %2B: from={{day}}T01:00:00%2B01:00
 GET {{api}}/appointments?dealershipId={{dealershipNorthside}}&from={{day}}T00:00:00Z&to={{nextDay}}T00:00:00Z&vehicleId={{vehicle1}}
+# Expect 200, data: 1 appointment (the booking of 1).
 
 ### 6c. Window over 31 days → 400 VALIDATION_ERROR naming `to` (AC-19)
 GET {{api}}/appointments?dealershipId={{dealershipNorthside}}&from={{day}}T00:00:00Z&to=2027-03-01T00:00:00Z
+# Expect 400, code VALIDATION_ERROR, errors[] naming `to`.
 
 ### 6d. Cancel the first booking (AC-20) — no body
 POST {{api}}/appointments/{{bookOk.response.body.id}}/cancel
@@ -317,6 +325,7 @@ POST {{api}}/appointments/{{bookOk.response.body.id}}/cancel
 
 ### 6e. Cancel again → 409 APPOINTMENT_ALREADY_CANCELLED (AC-21); cancelledAt is not overwritten
 POST {{api}}/appointments/{{bookOk.response.body.id}}/cancel
+# Expect 409, code APPOINTMENT_ALREADY_CANCELLED.
 
 ### 6f. Slot freed: vehicle 3, refused in 2b, books 09:00 now → 201 with BAY-01 (AC-10, AC-20)
 POST {{api}}/appointments
@@ -334,17 +343,22 @@ Content-Type: application/json
 ########################################################################
 ### 7. Operations (AC-23 – AC-25)
 GET {{baseUrl}}/health/live
+# Expect 200 {"status":"ok"}.
 
 ###
 GET {{baseUrl}}/health/ready
+# Expect 200 {"status":"ok"} (503 DATABASE_UNAVAILABLE while the database is down).
 
 ### 7a. Correlation: response header X-Request-Id echoes demo-req-001 (AC-23)
 GET {{baseUrl}}/health/live
 X-Request-Id: demo-req-001
+# Expect 200, response header X-Request-Id: demo-req-001.
 
 ### 7b. Unknown route → 404 ROUTE_NOT_FOUND problem+json with the same requestId (FR-9, AC-23)
 GET {{api}}/does-not-exist
 X-Request-Id: demo-req-002
+# Expect 404, code ROUTE_NOT_FOUND, requestId demo-req-002 in the body and the X-Request-Id header.
 
-###
+### 7c. Prometheus metrics (AC-24) — needs the stretch feature `metrics`
 GET {{baseUrl}}/metrics
+# Expect 404 ROUTE_NOT_FOUND until `metrics` ships; then 200 text/plain with http_server_request_duration_seconds.

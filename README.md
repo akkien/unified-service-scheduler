@@ -53,7 +53,9 @@ docker compose up --build
 | `http://localhost:5173` | React demo page *(feature `demo-web`, optional)* |
 
 Migrations and the deterministic seed run on start (one-shot `migrate` service; the seed never touches appointments); then open
-`docs/api/examples.http` in VS Code (REST Client) or a JetBrains IDE and run the scenarios top to bottom.
+`docs/api/examples.http` in VS Code (REST Client) or a JetBrains IDE and run the scenarios top to bottom (each request states its expected
+result). For a parallel same-slot booking from the shell: `DAY=2027-01-11 scripts/concurrent-booking.sh` (bash + curl; exactly one of four
+requests is booked; `DAY` = a future weekday within 90 days).
 `docker compose down -v` stops the stack and deletes the database volume.
 
 ## Local development

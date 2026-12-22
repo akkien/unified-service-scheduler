@@ -28,6 +28,9 @@ function hostFor(requestId: string | undefined, captured: CapturedResponse): Arg
     setHeader(name: string, value: string) {
       captured.headers[name.toLowerCase()] = value;
     },
+    hasHeader(name: string) {
+      return name.toLowerCase() in captured.headers;
+    },
     end(body: string) {
       captured.body = JSON.parse(body) as ProblemDetails;
     },
@@ -123,6 +126,7 @@ describe('ProblemDetailsFilter', () => {
     const response = {
       statusCode: 200,
       setHeader: () => undefined,
+      hasHeader: () => true,
       end: () => undefined,
     };
     const host = {
@@ -136,5 +140,23 @@ describe('ProblemDetailsFilter', () => {
 
     expect(problemCodeOf(response as never)).toBe('ROUTE_NOT_FOUND');
     expect(problemCodeOf({} as never)).toBeUndefined();
+  });
+
+  it('AC-23 sets X-Request-Id to the body requestId when no middleware set it (route outside the prefix, malformed JSON)', () => {
+    const res = run(new SampleNotFoundError('Nothing here'), undefined);
+
+    expect(res.headers['x-request-id']).toBe(res.body?.requestId);
+    expect(res.body?.requestId).toEqual(expect.any(String));
+  });
+
+  it('AC-23 keeps an X-Request-Id header set earlier by the request middleware', () => {
+    const captured: CapturedResponse = { headers: { 'x-request-id': 'req-1' } };
+    new ProblemDetailsFilter().catch(
+      new SampleNotFoundError('Nothing here'),
+      hostFor('req-1', captured),
+    );
+
+    expect(captured.headers['x-request-id']).toBe('req-1');
+    expect(captured.body?.requestId).toBe('req-1');
   });
 });

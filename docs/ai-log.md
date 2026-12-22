@@ -18,6 +18,37 @@ and copied here by `/feature complete`; decisions outside a feature are written 
 **Verification performed:** <tests run, manual checks, docs consulted>
 -->
 
+## 2026-12-22 — Feature `api-docs-harness`
+
+**Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → `complete` (no reviewer run).
+
+**Key prompts:**
+
+- "As proposed": one Swagger example per error code (generic `detail`, no copied message text); the concurrency script verified manually with
+  only `bash -n` in CI; fresh-stack checks on a separate Compose project (ports 3100 / 5433), removed afterwards.
+- "Skip the clean-clone README check for now; fix the 404 in this feature" — after the AI reported both.
+
+**AI mistakes:**
+
+- What: the throwaway `.http` runner parsed a comment line as a header and crashed mid-run, after some bookings had been sent. | Detected by:
+  the run. | Fix: runner fixed; stack reset (`down -v`) before the full run.
+- What: first `configureApp` change typed `use`'s handler via `Parameters<…>[0]`, which is the path of the last overload. | Detected by:
+  `yarn typecheck`. | Fix: index 1, with a comment.
+
+**Debugging:**
+
+- Symptom: `GET /metrics` (and any path outside `/api/v1`) returned Express's HTML 404 without `X-Request-Id`. | Root cause:
+  `@nestjs/platform-express` mounts Nest's 404 handler under the global prefix only, and pino-http (Nest middleware) does not run for those
+  requests. | How found: fresh-stack run of `examples.http`, then the adapter source. | Fix: `configureApp` also mounts Nest's 404 handler at the
+  root; the problem filter sets `X-Request-Id` when no middleware did (also covers malformed JSON on any route). Tests first: 3 new e2e cases
+  failed, then the header assertion until the filter change.
+
+**Verification performed:** audit of `/docs-json` (gaps: problem examples on all 9 operations, `Idempotency-Key` example, 5 descriptions);
+3 contract tests over all operations / schemas; `examples.http` on a fresh stack: 34/34 requests matched, every one now with an `# Expect`
+line; `scripts/concurrent-booking.sh`: 1 × `201` + 3 × `409` (exit 0), rerun 4 × `409` (exit 1); `yarn lint`, `yarn typecheck`, Prettier,
+`yarn test` (355), `yarn test:int` (234), `yarn build`. Not done: README on a clean clone (`cp .env.example .env` blocked by the `.env`
+permission rule; engineer: skip for now — the CI `compose-smoke` job covers the Compose quick start).
+
 ## 2026-12-22 — Roadmap order: observability stretch features last
 
 **Key prompts:** "Can metrics and tracing go last, just before release-readiness?" — yes: roadmap now runs `api-docs-harness` (#16) →

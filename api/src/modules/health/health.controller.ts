@@ -26,7 +26,11 @@ export class HealthController {
 
   /** Process is up; never touches the database. */
   @Get('live')
-  @ApiOperation({ summary: 'Liveness: the process is up (no database check)' })
+  @ApiOperation({
+    summary: 'Liveness: the process is up (no database check)',
+    description:
+      'For the container orchestrator: 200 while the process runs, even when the database is down (AC-25).',
+  })
   @ApiOkResponse({ type: HealthStatusDoc })
   live(): HealthStatus {
     return { status: 'ok' };
@@ -34,7 +38,11 @@ export class HealthController {
 
   /** Database reachable (`SELECT 1`) → 200; otherwise 503 `DATABASE_UNAVAILABLE`. */
   @Get('ready')
-  @ApiOperation({ summary: 'Readiness: the database answers SELECT 1' })
+  @ApiOperation({
+    summary: 'Readiness: the database answers SELECT 1',
+    description:
+      'For the load balancer: 503 DATABASE_UNAVAILABLE while the database is unreachable, so no traffic is sent (AC-25).',
+  })
   @ApiOkResponse({ type: HealthStatusDoc })
   @ApiProblemResponses({ status: 503, codes: [ERROR_CODES.DATABASE_UNAVAILABLE] })
   async ready(): Promise<HealthStatus> {

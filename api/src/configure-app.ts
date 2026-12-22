@@ -1,4 +1,4 @@
-import type { INestApplication } from '@nestjs/common';
+import type { HttpServer, INestApplication } from '@nestjs/common';
 import { Logger } from 'nestjs-pino';
 import { bookingOutcomeMiddleware } from './observability/booking-outcome/booking-outcome.middleware';
 
@@ -11,4 +11,22 @@ export function configureApp(app: INestApplication): void {
   // Before Nest's body parser (registered at init), so the booking outcome log also sees malformed JSON (spec AC-28).
   app.use(bookingOutcomeMiddleware(`/${API_PREFIX}/appointments`, logger));
   app.setGlobalPrefix(API_PREFIX, { exclude: ['health/live', 'health/ready'] });
+  notFoundEverywhere(app);
+}
+
+/**
+ * Express mounts Nest's 404 handler under the global prefix only, so an unknown path outside `/api/v1` (e.g. `/foo`) got Express's
+ * HTML 404 — no problem+json, no `X-Request-Id` (spec FR-9, AC-23). Nest registers the handler during `init()`; this mounts the same
+ * handler once more at the root, after the prefix router, so every unknown route goes through the problem+json filter.
+ */
+function notFoundEverywhere(app: INestApplication): void {
+  const adapter: HttpServer = app.getHttpAdapter();
+  const register = adapter.setNotFoundHandler?.bind(adapter);
+  if (register === undefined) return;
+  adapter.setNotFoundHandler = (...args: Parameters<typeof register>) => {
+    register(...args);
+    const [handler, prefix] = args;
+    // `Parameters` sees the last `use` overload, `(path, handler)`: index 1 is the handler type.
+    if (prefix) adapter.use(handler as Parameters<HttpServer['use']>[1]);
+  };
 }

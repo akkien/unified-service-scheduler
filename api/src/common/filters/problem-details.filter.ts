@@ -36,19 +36,23 @@ export class ProblemDetailsFilter implements ExceptionFilter {
     const response = http.getResponse<ServerResponse>();
     const { status, code, detail } = this.map(exception);
 
+    const requestId = requestIdOf(request);
     const body: ProblemDetails = {
       type: 'about:blank',
       title: STATUS_CODES[status] ?? 'Error',
       status,
       detail,
       code,
-      requestId: requestIdOf(request),
+      requestId,
       ...(exception instanceof ValidationFailedError ? { errors: exception.errors } : {}),
     };
 
     recordProblemCode(response, code);
     response.statusCode = status;
     response.setHeader('Content-Type', 'application/problem+json');
+    // pino-http sets the header for routed requests; requests rejected before it (unknown path outside the prefix, malformed
+    // JSON) would otherwise carry a requestId in the body only (spec AC-23).
+    if (!response.hasHeader(REQUEST_ID_HEADER)) response.setHeader(REQUEST_ID_HEADER, requestId);
     response.end(JSON.stringify(body));
   }
 

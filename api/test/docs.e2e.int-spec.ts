@@ -188,4 +188,89 @@ describe('API docs (e2e, FR-10)', () => {
       '503',
     ]);
   });
+
+  describe('contract completeness (FR-10, ADR-0004)', () => {
+    type Json = Record<string, unknown>;
+    const operations = () =>
+      Object.entries(document.paths).flatMap(([path, methods]) =>
+        Object.entries(methods).map(([method, operation]) => ({
+          name: `${method.toUpperCase()} ${path}`,
+          operation: operation as unknown as Json,
+        })),
+      );
+    /** A value is described when it has an example, a format, an enum, a reference or typed array items. */
+    const described = (schema: Json | undefined): boolean =>
+      (schema !== undefined &&
+        ['example', 'format', 'enum', '$ref', 'allOf'].some((key) => key in schema)) ||
+      (schema?.type === 'array' && schema.items !== undefined);
+
+    it('FR-10 every operation has a summary, a description and a 2xx response with a schema', () => {
+      const gaps = operations().flatMap(({ name, operation }) => {
+        const responses = operation.responses as Record<string, Json>;
+        const success = Object.entries(responses).find(([status]) => status.startsWith('2'))?.[1];
+        const content = success?.content as Record<string, Json> | undefined;
+        return [
+          ...(typeof operation.summary === 'string' ? [] : [`${name}: summary`]),
+          ...(typeof operation.description === 'string' ? [] : [`${name}: description`]),
+          ...(content !== undefined &&
+          Object.values(content).every((media) => media.schema !== undefined)
+            ? []
+            : [`${name}: 2xx schema`]),
+        ];
+      });
+
+      expect(gaps).toEqual([]);
+    });
+
+    it('FR-9 FR-10 every problem status has one example per listed code: a problem+json body with that status and code', () => {
+      const gaps = operations().flatMap(({ name, operation }) =>
+        Object.entries(operation.responses as Record<string, Json>)
+          .filter(([status]) => Number(status) >= 400)
+          .flatMap(([status, response]) => {
+            const codes = [...String(response.description).matchAll(/`([A-Z_]+)`/g)].map(
+              (m) => m[1] ?? '',
+            );
+            const media = (response.content as Record<string, Json> | undefined)?.[
+              'application/problem+json'
+            ];
+            const examples = (media?.examples ?? {}) as Record<string, { value?: Json }>;
+            return codes
+              .filter((code) => {
+                const value = examples[code]?.value;
+                return (
+                  value?.code !== code ||
+                  value.status !== Number(status) ||
+                  typeof value.title !== 'string'
+                );
+              })
+              .map((code) => `${name} ${status}: ${code}`);
+          }),
+      );
+
+      expect(operations().length).toBe(9);
+      expect(gaps).toEqual([]);
+    });
+
+    it('FR-10 every parameter and every schema property has an example, a format, an enum or a reference', () => {
+      const parameterGaps = operations().flatMap(({ name, operation }) =>
+        ((operation.parameters ?? []) as Json[])
+          .filter(
+            (parameter) =>
+              !('example' in parameter) && !described(parameter.schema as Json | undefined),
+          )
+          .map((parameter) => `${name}: ${String(parameter.name)}`),
+      );
+      const schemas = document.components.schemas as unknown as Record<
+        string,
+        { properties?: Record<string, Json> }
+      >;
+      const propertyGaps = Object.entries(schemas).flatMap(([schema, { properties = {} }]) =>
+        Object.entries(properties)
+          .filter(([, property]) => !described(property))
+          .map(([property]) => `${schema}.${property}`),
+      );
+
+      expect([...parameterGaps, ...propertyGaps]).toEqual([]);
+    });
+  });
 });

@@ -1,3 +1,4 @@
+import { STATUS_CODES } from 'node:http';
 import { applyDecorators } from '@nestjs/common';
 import { ApiExtraModels, ApiResponse, getSchemaPath } from '@nestjs/swagger';
 import { ERROR_CODES, type ErrorCode } from '../common/errors/error-codes';
@@ -13,6 +14,42 @@ export interface ProblemResponse {
 const INTERNAL: ProblemResponse = { status: 500, codes: [ERROR_CODES.INTERNAL_ERROR] };
 
 /**
+ * One Swagger UI example per code (selectable): the body shape of spec FR-9. `detail` is a placeholder — the real texts live in the error
+ * classes and are not copied here; `errors[]` is shown for `VALIDATION_ERROR` only.
+ */
+function problemExamples(
+  status: number,
+  codes: readonly ErrorCode[],
+): Record<string, { summary: string; value: object }> {
+  return Object.fromEntries(
+    codes.map((code) => [
+      code,
+      {
+        summary: code,
+        value: {
+          type: 'about:blank',
+          title: STATUS_CODES[status] ?? 'Error',
+          status,
+          detail: `Explains this ${code} for the client; act on \`code\`, not on this text.`,
+          code,
+          requestId: 'demo-req-001',
+          ...(code === ERROR_CODES.VALIDATION_ERROR
+            ? {
+                errors: [
+                  {
+                    field: 'startTime',
+                    messages: ['startTime must be an ISO-8601 date-time with an offset'],
+                  },
+                ],
+              }
+            : {}),
+        },
+      },
+    ]),
+  );
+}
+
+/**
  * Documents `application/problem+json` error responses (spec FR-9) and the codes each status can carry; `500` is always added.
  * Use on a method for its own statuses, or on a controller class (no arguments) for the `500` of every route.
  */
@@ -26,7 +63,10 @@ export function ApiProblemResponses(
         status,
         description: `Problem details; \`code\` is one of: ${codes.map((code) => `\`${code}\``).join(', ')}`,
         content: {
-          'application/problem+json': { schema: { $ref: getSchemaPath(ProblemDetailsDoc) } },
+          'application/problem+json': {
+            schema: { $ref: getSchemaPath(ProblemDetailsDoc) },
+            examples: problemExamples(status, codes),
+          },
         },
       }),
     ),

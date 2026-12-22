@@ -6,7 +6,8 @@ Complete the client harness that stands in for the booking UI in this release: a
 
 ## Requirements
 
-- Swagger docs complete for every endpoint, DTO, success and problem+json error response, with examples (FR-1 – FR-10)
+- Swagger docs complete for every endpoint, DTO, success and problem+json error response, with examples (FR-1 – FR-10) — each endpoint feature
+  already ships its docs (set up in `booking-endpoint`); here: audit for gaps and examples
 - e2e test checks `/docs-json` lists every endpoint (FR-10)
 - `docs/api/examples.http` reproduces every scenario it lists on a freshly seeded stack (ADR-0004 client harness)
 - `scripts/concurrent-booking.sh` (curl + `xargs -P`) demonstrates parallel same-slot booking manually (ADR-0004 client harness)

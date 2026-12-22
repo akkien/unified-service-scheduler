@@ -18,6 +18,43 @@ and copied here by `/feature complete`; decisions outside a feature are written 
 **Verification performed:** <tests run, manual checks, docs consulted>
 -->
 
+## 2026-12-22 — Feature `booking-endpoint`
+
+**Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → `review` (reviewer subagent, changes requested) → fixes → `test` → `complete`.
+
+**Key prompts:**
+
+- "Install Swagger now — every endpoint must ship with its Swagger docs" — rejected the AI's proposal to defer Swagger to `api-docs-harness`;
+  `@nestjs/swagger` 12.1.3 set up at `/docs` / `/docs-json`, existing endpoints back-filled, rule added to `context/coding-standards.md`.
+- "startTime is the slot the customer picks — can we allow minutes only, seconds and ms must be 0?" — the AI showed that A-13 already rejects
+  non-zero seconds / ms (`422 START_TIME_NOT_ALIGNED`) and offered A (keep), B (`HH:mm` only) and C (zeros only → `400`). Decision: A (matches AC-13,
+  accepts `Date#toISOString()` output).
+- Accepted: response shape (flat ids, nested bay / technician, ISO `Z`, `timeZone`, `cancelledAt: null`), e2e on the booking fixtures, `@IsUUID('all')`,
+  `Idempotency-Key` ignored until `idempotent-booking`.
+
+**AI mistakes:**
+
+- What: `startTime` validated with `@IsISO8601` + an offset regex; strings like `09:30.5Z` or `2027-W53-1T09:00Z` passed it, then failed Luxon in an
+  untested controller-side 400 that dropped the other field errors (AC-14); non-RFC 3339 forms (basic format, week dates, `.0004`) were accepted. |
+  Detected by: reviewer subagent (MAJOR). | Fix: `@IsOffsetDateTime` in the DTO (RFC 3339 shape, field ranges, Luxon `isValid`, real offsets); the
+  controller only converts; 17 new DTO cases and a combined-errors e2e case.
+- What: the first validator draft still accepted `24:00` and `+02:60` (Luxon rolls them over). | Detected by: DTO unit tests. | Fix: explicit ranges.
+- What: `AssertSameKeys` first written as an unresolvable generic alias, then required optional keys. | Detected by: `yarn typecheck`. | Fix:
+  constraint-based extra-key check.
+- What: unreachable default values in the range check. | Detected by: coverage report in `/feature test`. | Fix: removed; minute-60 case added.
+- What: `delete body[field]` in a test. | Detected by: `yarn lint`. | Fix: build the body without the field.
+- What: e2e and mapper tests written after the code. | Detected by: AI self-check. | Fix: noted.
+- What (review NITs, all fixed): `500` undocumented; `Doc` suffix in public schema names; doc classes could keep stale keys; malformed-JSON test did not
+  assert problem+json; vacuous AC-07 row check; feature spec file name. | Detected by: reviewer subagent. | Fix: as proposed.
+
+**Rejected or changed proposals:**
+
+- Proposal: defer all Swagger work to `api-docs-harness`. | Decision: rejected. | Reason: the contract should be complete when each endpoint ships.
+
+**Verification performed:** `yarn lint`, `yarn typecheck`, Prettier check, `yarn test` (265), `yarn test:int` (149), `yarn build`; every
+`examples.http` booking scenario run on a fresh Compose stack (separate project, removed afterwards), incl. the new `4h` `START_TIME_TOO_SOON`;
+reviewer subagent (1 MAJOR + 6 NITs, all fixed); class-validator, Luxon edge cases and @nestjs/swagger setup checked against their docs.
+
 ## 2026-12-22 — Feature `booking-allocation`
 
 **Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → `test` → `review` (reviewer subagent) → `complete`.

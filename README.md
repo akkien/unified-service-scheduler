@@ -46,7 +46,7 @@ docker compose up --build
 | --- | --- |
 | `http://localhost:3000/health/live` | Liveness |
 | `http://localhost:3000/health/ready` | Readiness (`503` while the database is unreachable) |
-| `http://localhost:3000/docs` | Swagger UI (OpenAPI) *(feature `api-docs-harness`)* |
+| `http://localhost:3000/docs` | Swagger UI (OpenAPI generated from the code; JSON at `/docs-json`) |
 | `http://localhost:3000/metrics` | Prometheus metrics *(feature `metrics`)* |
 | `http://localhost:9090` | Prometheus *(feature `metrics`; `docker compose --profile observability up`)* |
 | `http://localhost:16686` | Jaeger traces *(feature `tracing`, stretch; same profile)* |

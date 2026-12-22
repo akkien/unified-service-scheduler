@@ -14,7 +14,7 @@ Expose `POST /api/v1/appointments` with a validated DTO and prove every booking 
 - `docs/api/examples.http`: add a `START_TIME_TOO_SOON` request with a start relative to now (e.g. VS Code REST Client
   `{{$datetime iso8601 10 m}}`; check JetBrains HTTP Client support) and run the booking examples against the real endpoint (AC-13)
 - HTTP-level tests for unknown references and ownership (AC-15, AC-16)
-- Swagger annotations on the DTO and responses (FR-1)
+- Swagger: install `@nestjs/swagger`, serve `/docs` (FR-10); document this endpoint (DTO, `201`, errors) and back-fill the existing endpoints (FR-1, ADR-0004)
 
 ## Constraints
 
@@ -24,5 +24,5 @@ Expose `POST /api/v1/appointments` with a validated DTO and prove every booking 
 
 ## Notes
 
-- Files: `api/src/modules/appointments/dto/create-appointment.dto.ts`, `appointments.controller.ts`, `api/test/appointments/create-appointment.e2e-spec.ts`
+- Files: `api/src/modules/appointments/dto/create-appointment.dto.ts`, `appointments.controller.ts`, `api/test/appointments/create-appointment.e2e.int-spec.ts` (repo naming, picked up by `yarn test:int`)
 - AC-10 at HTTP level only needs a pre-inserted `CANCELLED` row; the cancel endpoint comes in `appointment-cancellation`

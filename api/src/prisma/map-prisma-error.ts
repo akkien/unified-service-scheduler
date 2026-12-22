@@ -4,14 +4,18 @@ import { Prisma } from '../generated/prisma/client';
 export const IDEMPOTENCY_KEY_CONSTRAINT = 'appointment_idempotency_key_key';
 
 const EXCLUSION_VIOLATION = '23P01';
+/** `lock_not_available`: a lock wait exceeded the transaction's `lock_timeout` (ADR-0009). */
+const LOCK_NOT_AVAILABLE = '55P03';
 
 /**
  * What the database rejected, without business meaning: the caller decides what it means (retry, replay, 409 …).
+ * `lock-timeout`: a lock could not be acquired within `lock_timeout` (the booking advisory locks, ADR-0009).
  * Built from structured fields only; `dbMessage` is the Postgres message for logs — never parsed, never sent to clients.
  */
 export type ConstraintViolation =
   | { kind: 'overlap'; dbMessage: string }
-  | { kind: 'unique'; constraint: string | undefined; target: 'idempotency_key' | 'other' };
+  | { kind: 'unique'; constraint: string | undefined; target: 'idempotency_key' | 'other' }
+  | { kind: 'lock-timeout' };
 
 interface DriverAdapterCause {
   code?: unknown;
@@ -38,6 +42,9 @@ export function mapPrismaError(error: unknown): ConstraintViolation | undefined 
 
   if (cause.code === EXCLUSION_VIOLATION || cause.originalCode === EXCLUSION_VIOLATION) {
     return { kind: 'overlap', dbMessage: firstString(cause.originalMessage, cause.message) ?? '' };
+  }
+  if (cause.code === LOCK_NOT_AVAILABLE || cause.originalCode === LOCK_NOT_AVAILABLE) {
+    return { kind: 'lock-timeout' };
   }
   if (error.code === 'P2002') {
     const constraint = constraintIndex(cause.constraint);

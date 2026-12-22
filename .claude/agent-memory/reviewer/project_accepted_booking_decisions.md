@@ -22,3 +22,10 @@ Accepted for `booking-endpoint` (2026-12-22); not findings:
 - Response body: flat ids + nested `serviceBay`/`technician` `{id,code,name}`, `toISOString()` instants, `timeZone`, `cancelledAt: null`.
 - `@IsUUID('all')`; `Idempotency-Key` ignored until `idempotent-booking`; e2e files named `*.e2e.int-spec.ts`; e2e uses booking fixtures, not seed.
 - HTTP e2e proves one or two cases per AC; full matrices live in `booking.service.int-spec.ts`.
+
+Accepted for `booking-concurrency` (2026-12-22); not findings:
+
+- ADR-0009: per-attempt advisory locks on dealership, then vehicle, separate key spaces `pg_advisory_xact_lock(1|2, hashtext(id))` (user chose over FOR UPDATE row locks and over retrying `40P01`); bookings serialised per dealership.
+- Transaction-local `lock_timeout` 4 s; `55P03` → `lock-timeout` → immediate `409 CONCURRENT_BOOKING_CONFLICT`, no retry (engineer-approved, in spec FR-3). Pool `maxWait` 2 s → `500` under a burst is a documented, accepted limit (system-design risk table).
+- AC-11 proven at HTTP level, 10 rounds per scenario inside the test; pool defaults kept (no DATABASE_POOL_SIZE); concurrency test asserts zero retries (`conflictLogs` empty).
+- FR-3 int test's spy inserts the conflicting row through a raw `pg` client (bypasses the advisory lock), which is how the retry path stays proven.

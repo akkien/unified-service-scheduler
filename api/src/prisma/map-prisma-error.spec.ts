@@ -108,6 +108,20 @@ describe('mapPrismaError', () => {
     });
   });
 
+  it.each(['P2010', 'P2039'])(
+    'ADR-0009 maps lock_not_available (55P03, lock_timeout reached) from %s to lock-timeout',
+    (code) => {
+      const error = prismaError(code, {
+        kind: 'postgres',
+        code: '55P03',
+        originalCode: '55P03',
+        message: 'canceling statement due to lock timeout',
+      });
+
+      expect(mapPrismaError(error)).toEqual({ kind: 'lock-timeout' });
+    },
+  );
+
   it('FR-9 leaves foreign key violations (P2003) unmapped', () => {
     const fk = prismaError('P2003', {
       kind: 'ForeignKeyConstraintViolation',

@@ -20,7 +20,7 @@ concurrent requests by PostgreSQL exclusion constraints.
 | --- | --- |
 | [docs/system-design.md](docs/system-design.md) | **System Design Document**: architecture, components, data flow, tech choices, observability, GenAI usage, data model, concurrency. |
 | [docs/spec.md](docs/spec.md) | Requirements, acceptance criteria (AC-01 – AC-27), assumptions, error catalogue, out of scope. |
-| [docs/adr/](docs/adr/) | Architecture Decision Records 0001 – 0008. |
+| [docs/adr/](docs/adr/) | Architecture Decision Records 0001 – 0009. |
 | [context/project-overview.md](context/project-overview.md) | Project overview and the ordered Feature Roadmap. |
 | [context/features/](context/features/) | One spec per feature (requirements → AC ids, constraints → ADR ids). |
 | [context/current-feature.md](context/current-feature.md) | Feature in progress: goals, notes and implementation plan. |

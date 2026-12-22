@@ -1,6 +1,7 @@
 # ADR-0003: Prevent double-booking with PostgreSQL exclusion constraints + bounded retry
 
-- **Status:** Accepted (2026-12-20)
+- **Status:** Accepted (2026-12-20); amended by [ADR-0009](0009-serialise-bookings-with-advisory-locks.md) (2026-12-22): bookings are
+  serialised per dealership and vehicle with advisory locks; the constraints below stay the final guard
 
 ## Context
 A booking must secure a bay **and** a qualified technician for `[start, end)` (spec FR-2, FR-3, A-10, A-18).

@@ -18,6 +18,53 @@ and copied here by `/feature complete`; decisions outside a feature are written 
 **Verification performed:** <tests run, manual checks, docs consulted>
 -->
 
+## 2026-12-22 — Feature `booking-concurrency`
+
+**Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → `test` → `review` (reviewer subagent, approve with nits) → fixes → second
+`review` (approve with nits) → `complete`.
+
+**Key prompts:**
+
+- "Are 10 requests on different tables / endpoints also counted as concurrent?" — the AI clarified that AC-11 means N bookings for the same slot
+  racing for the same bay / technician; the test fires 20 parallel `POST /api/v1/appointments` through the full HTTP stack, 10 rounds per scenario.
+- "Choose C — this system does not need that much concurrency; booking one at a time is fine." — picked the per-dealership advisory lock over the
+  AI's recommended row locks (ADR-0009).
+- "All as proposed" (first review) — `lock_timeout` 4 s with `55P03` → `409 CONCURRENT_BOOKING_CONFLICT`, separate lock key spaces, doc fixes.
+
+**AI mistakes:**
+
+- What: a Python edit re-opened the test file for writing before reading it and emptied it. | Detected by: AI (0-line file). | Fix: file rewritten
+  from the conversation.
+- What: the "at least one retry happened" assertion lost its premise once bookings were serialised (0 retries). | Detected by: test run after the
+  fix. | Fix: replaced by the equally strict "no retry at all" (`conflictLogs` empty), which proves the locks serialise the bookings.
+- What: the vehicle lock had no test. | Detected by: AI self-check in `/feature test`. | Fix: `A-18 one vehicle booked at two dealerships at once`.
+- What (first review NITs, all fixed): unbounded server-side lock wait; dealership and vehicle keys in one key space; system-design limits row,
+  sequence diagram and "no distributed locks" wording; stale repository comment; AI-log formatting. | Detected by: reviewer subagent. | Fix: as
+  listed above, plus spec FR-3, ADR-0009 and a real-PostgreSQL lock-timeout test.
+- What (second review NITs): ADR-0009 still said "two parameterised statements" (fixed: three); the working-file plan still named
+  `hashtextextended` (left, file reset at complete); `lock_timeout` bounds each lock wait, so two near-4 s waits in one attempt could exceed Prisma's
+  default 5 s transaction timeout and return `500` (left as a known edge case by the engineer: the second wait is normally milliseconds, because the
+  holder of the vehicle lock already holds its own dealership lock). | Detected by: reviewer subagent. | Fix: as noted.
+
+**Debugging:**
+
+- Symptom: with the defaults (pg pool 10, Prisma `maxWait` 2 s / `timeout` 5 s) most runs passed (1 bay: ~23 real `23P01` retries per 10 rounds,
+  2 bays: ~38), but about 1 run in 4 failed with `500`s; in one run only 1 of 2 slots was booked. | Root cause: concurrent inserts conflicting on
+  the **same** exclusion constraint wait on each other's uncommitted rows and **deadlock** (Prisma `P2034`, PG `40P01`); detection takes
+  `deadlock_timeout` (1 s), connections stay held, and the rest cascades into pool / transaction timeouts (`timeout exceeded when trying to connect`,
+  `P2028`, expired transaction); a deadlock is not mapped by `mapPrismaError`, so it surfaced as `500`. | How found: the problem+json filter's error
+  logs captured by the AC-11 test. | Fix: transaction-scoped advisory locks per dealership, then per vehicle (ADR-0009, amends ADR-0003); afterwards
+  20/20 runs pass with no `500` and no retries.
+
+**Rejected or changed proposals:**
+
+- Proposal: row locks `SELECT … FOR UPDATE` in a fixed order (A, AI's recommendation). | Decision: per-dealership advisory lock (C) plus a vehicle
+  lock the AI added because A-18 crosses dealerships. | Reason: booking volume per dealership is low; serial booking is simpler.
+- Proposal: retry deadlocks (B). | Decision: rejected. | Reason: treats the symptom only.
+
+**Verification performed:** `yarn lint`, `yarn typecheck`, Prettier check, `yarn test` (269), `yarn test:int` (153), `yarn build`; concurrency file
+run 20/20, then 10/10 and 5/5 times after later changes; reviewer subagent twice (7 + 3 NITs).
+
 ## 2026-12-22 — Feature `booking-endpoint`
 
 **Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → `review` (reviewer subagent, changes requested) → fixes → `test` → `complete`.

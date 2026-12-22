@@ -60,9 +60,11 @@ interface PendingConflict {
 }
 
 /**
- * Books an appointment (FR-1 – FR-3, ADR-0003): FR-2 steps 3–6 once, outside any transaction (they read only "now" and
- * read-only reference data, A-05); then steps 7–9 + insert in one READ COMMITTED transaction per attempt, retried on an
- * exclusion violation up to BOOKING_MAX_ALLOCATION_ATTEMPTS.
+ * Books an appointment (FR-1 – FR-3, ADR-0003, ADR-0009): FR-2 steps 3–6 once, outside any transaction (they read only "now"
+ * and read-only reference data, A-05); then, per attempt, one READ COMMITTED transaction that first takes the dealership and
+ * vehicle advisory locks (bookings of one dealership / one vehicle run one at a time, so concurrent inserts cannot deadlock on
+ * the exclusion constraints), then runs steps 7–9 + insert. The exclusion constraints stay the final guard; an exclusion
+ * violation is still retried up to BOOKING_MAX_ALLOCATION_ATTEMPTS.
  */
 @Injectable()
 export class BookingService {
@@ -118,8 +120,9 @@ export class BookingService {
       let chosen: Resources | undefined;
       try {
         return await this.repository.withTransaction(async (tx) => {
-          chosen = requireResources(await this.checkAvailability(allocation, pending, tx));
           const { command, interval, dealership } = allocation;
+          await this.repository.lockForBooking(tx, dealership.id, command.vehicleId);
+          chosen = requireResources(await this.checkAvailability(allocation, pending, tx));
           const row = await this.repository.insertAppointment(tx, {
             dealershipId: command.dealershipId,
             customerId: command.customerId,
@@ -133,6 +136,8 @@ export class BookingService {
         });
       } catch (error) {
         const violation = mapPrismaError(error);
+        // Waited longer than lock_timeout for the dealership / vehicle lock: the slot could not be secured; no retry (ADR-0009).
+        if (violation?.kind === 'lock-timeout') throw new ConcurrentBookingConflictError();
         if (violation?.kind !== 'overlap' || chosen === undefined) throw error;
         pending = { attempt, previous: chosen, dbMessage: violation.dbMessage };
       }

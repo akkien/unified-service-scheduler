@@ -56,6 +56,7 @@ function fakeRepository() {
     withTransaction: jest.fn((fn: (tx: Prisma.TransactionClient) => Promise<unknown>) =>
       fn({} as Prisma.TransactionClient),
     ),
+    lockForBooking: jest.fn().mockResolvedValue(undefined),
     findDealership: jest.fn().mockResolvedValue({
       id: 'd1',
       timeZone: 'Europe/London',
@@ -174,5 +175,38 @@ describe('BookingService retry loop', () => {
     repo.insertAppointment.mockResolvedValue({ ...insertedRow(BAY_1), status: 'CANCELLED' });
 
     await expect(service.book(COMMAND)).rejects.toThrow('must be CONFIRMED');
+  });
+
+  it('ADR-0009 every attempt takes the dealership and vehicle locks before steps 7–9 and the insert', async () => {
+    repo.findFirstFreeBay.mockResolvedValueOnce(BAY_1).mockResolvedValue(BAY_2);
+    repo.insertAppointment
+      .mockRejectedValueOnce(overlapError())
+      .mockResolvedValueOnce(insertedRow(BAY_2));
+
+    await service.book(COMMAND);
+
+    expect(repo.lockForBooking).toHaveBeenCalledTimes(2);
+    expect(repo.lockForBooking).toHaveBeenCalledWith(expect.anything(), 'd1', 'v1');
+    const lockOrder = repo.lockForBooking.mock.invocationCallOrder;
+    const vehicleCheckOrder = repo.isVehicleBooked.mock.invocationCallOrder;
+    expect(lockOrder[0]).toBeLessThan(vehicleCheckOrder[0] ?? 0);
+    expect(lockOrder[1]).toBeLessThan(vehicleCheckOrder[1] ?? 0);
+  });
+
+  it('ADR-0009 a lock wait beyond lock_timeout → CONCURRENT_BOOKING_CONFLICT at once, without another attempt', async () => {
+    const lockTimeout = new Prisma.PrismaClientKnownRequestError('lock timeout', {
+      code: 'P2010',
+      clientVersion: '7.10.1',
+      meta: {
+        driverAdapterError: Object.assign(new Error('lock timeout'), { cause: { code: '55P03' } }),
+      },
+    });
+    repo.lockForBooking.mockRejectedValue(lockTimeout);
+
+    await expect(service.book(COMMAND)).rejects.toMatchObject({
+      code: 'CONCURRENT_BOOKING_CONFLICT',
+    });
+    expect(repo.lockForBooking).toHaveBeenCalledTimes(1);
+    expect(repo.insertAppointment).not.toHaveBeenCalled();
   });
 });

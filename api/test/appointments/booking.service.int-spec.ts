@@ -4,7 +4,10 @@ import { Client } from 'pg';
 import { CLOCK } from '../../src/common/clock';
 import { FixedClock } from '../../src/common/clock/fixed-clock';
 import { AppModule } from '../../src/app.module';
-import { AppointmentsRepository } from '../../src/modules/appointments/appointments.repository';
+import {
+  AppointmentsRepository,
+  BOOKING_LOCK_TIMEOUT_MS,
+} from '../../src/modules/appointments/appointments.repository';
 import {
   BookingService,
   type BookAppointmentCommand,
@@ -417,4 +420,23 @@ describe('BookingService against PostgreSQL 17 (FR-2, FR-3)', () => {
       }),
     );
   });
+
+  it('ADR-0009 waiting longer than lock_timeout for the dealership lock → CONCURRENT_BOOKING_CONFLICT; the connection is freed', async () => {
+    // Another session holds the dealership booking lock (same key space and key as AppointmentsRepository.lockForBooking).
+    const holder = new Client({ connectionString: db?.url });
+    await holder.connect();
+    await holder.query('BEGIN');
+    await holder.query('SELECT pg_advisory_xact_lock(1, hashtext($1))', [B.d1]);
+    const started = Date.now();
+
+    try {
+      await expectCode({}, 'CONCURRENT_BOOKING_CONFLICT');
+      expect(Date.now() - started).toBeGreaterThanOrEqual(BOOKING_LOCK_TIMEOUT_MS - 100);
+    } finally {
+      await holder.query('ROLLBACK');
+      await holder.end();
+    }
+
+    await expect(book()).resolves.toMatchObject({ status: 'CONFIRMED' });
+  }, 30_000);
 });

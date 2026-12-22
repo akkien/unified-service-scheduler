@@ -103,7 +103,7 @@ Runtime topology in Docker Compose: `api`, `postgres`; `prometheus` and `jaeger`
 5. Loads dealership (+ opening hours, time zone), service type, customer, vehicle (`404`), checks ownership (`422`).
 6. Domain time policy computes `end = start + duration` and validates past / lead time / horizon / alignment / opening hours in local time (`422`).
 7. Checks the dealership has any qualified technician (`422`).
-8. Inside a transaction: vehicle overlap check, select free bays and free qualified technicians (ordered by `code`), insert the appointment with the first pair. The DB exclusion constraints reject any overlap a concurrent transaction created; on `23P01` the attempt is retried (section 8).
+8. Inside a transaction: take the dealership and vehicle advisory locks (ADR-0009), then the vehicle overlap check, select free bays and free qualified technicians (ordered by `code`), insert the appointment with the first pair. The DB exclusion constraints remain the final guard; on `23P01` the attempt is retried (section 8).
 9. Commit → `201` + `Location`; metrics `booking_requests_total{outcome}` and a structured outcome log are emitted.
 
 The evaluation order is defined once in spec FR-2.
@@ -133,13 +133,18 @@ sequenceDiagram
     BS->>DB: any qualified technician at dealership?
     loop attempt 1..MAX_ALLOCATION_ATTEMPTS
       BS->>DB: BEGIN
+      BS->>DB: lock_timeout 4 s, advisory lock dealership, then vehicle (ADR-0009)
+      alt lock wait beyond lock_timeout (55P03)
+        BS->>DB: ROLLBACK
+        BS-->>CT: 409 CONCURRENT_BOOKING_CONFLICT
+      end
       BS->>DB: vehicle overlap? free bays? free qualified technicians?
       alt nothing free
         BS->>DB: ROLLBACK
         BS-->>CT: 409 VEHICLE_ALREADY_BOOKED / NO_BAY_AVAILABLE / NO_QUALIFIED_TECHNICIAN_AVAILABLE
       else candidates found
         BS->>DB: INSERT appointment (first bay, first technician)
-        alt exclusion violation 23P01 (concurrent winner)
+        alt exclusion violation 23P01 (a write that bypassed the service)
           BS->>DB: ROLLBACK and retry
         else inserted
           BS->>DB: COMMIT
@@ -300,10 +305,11 @@ Integrity rules beyond the diagram (SQL in migrations, ADR-0002):
 - `end_at` is stored (not derived) so the appointment keeps its duration if a service type's duration changes later.
 
 ## 8. Concurrency strategy
-Decision and alternatives: ADR-0003. Summary:
+Decision and alternatives: ADR-0003, amended by ADR-0009. Summary:
 - **Invariant:** for each bay, technician and vehicle, `CONFIRMED` appointments never overlap.
 - **Enforcement:** PostgreSQL exclusion constraints — correct across any number of API replicas and any code path.
-- **Allocation:** optimistic — select free candidates, insert; if a concurrent transaction won (`23P01`), roll back and re-select, bounded by `BOOKING_MAX_ALLOCATION_ATTEMPTS`. Conflicts are recognised by `mapPrismaError()` from structured fields; the conflicting resource is derived from the re-selection (ADR-0002 / ADR-0003 notes). A conflicting insert waits on the other transaction's lock, so the retry sees committed state.
+- **Serialisation:** each attempt first takes transaction-scoped advisory locks on the dealership, then on the vehicle (fixed order, separate key spaces, transaction-local `lock_timeout` 4 s → `409 CONCURRENT_BOOKING_CONFLICT`; ADR-0009). Bookings competing for the same bays, technicians or vehicle run one at a time, so concurrent inserts cannot deadlock on the exclusion constraints (found by the AC-11 test: `40P01` after 1 s, then pool timeouts and `500`s).
+- **Allocation:** select free candidates, insert; if the database still reports a conflict (`23P01`, e.g. a write that bypassed the service), roll back and re-select, bounded by `BOOKING_MAX_ALLOCATION_ATTEMPTS`. Conflicts are recognised by `mapPrismaError()` from structured fields; the conflicting resource is derived from the re-selection (ADR-0002 / ADR-0003 notes).
 - **Idempotency races:** unique `idempotency_key`; the loser replays the winner's appointment (ADR-0008).
 - **Cancel races:** conditional `UPDATE … WHERE status = 'CONFIRMED'`; the row lock makes the second cancel see `CANCELLED`, update nothing and return `409` (section 3.2, AC-21).
 - **Proof:** AC-11 / AC-17 / AC-21 integration tests fire concurrent requests at a real Postgres and assert exactly-N successes plus a DB-level no-overlap query.
@@ -316,7 +322,7 @@ Versioning via URL prefix `/api/v1`; errors as RFC 9457 problem+json.
 ## 10. Quality attributes
 | Attribute | How |
 |---|---|
-| Scalability | Stateless API behind a load balancer; DB-enforced invariant means no sticky sessions or distributed locks. Next steps at scale: section 11.1. |
+| Scalability | Stateless API behind a load balancer; no sticky sessions and no external lock service: the invariant and the booking locks live in PostgreSQL (ADR-0003, ADR-0009). Next steps at scale: section 11.1. |
 | Performance | Few round-trips per booking (≈5 queries in one transaction); GiST indexes from exclusion constraints serve overlap queries; bounded list window. |
 | Reliability | Single ACID transaction; bounded retry; idempotent create; readiness probe; graceful shutdown; migrations applied before start. |
 | Maintainability | Modular monolith, pure domain layer, strict TS, ADRs, AC-named tests, CI gate. |
@@ -334,7 +340,7 @@ the detail; sections 11.2 and the triggers in 11.1 are owned here.
 
 | When… (trigger, how we notice) | Planned response | Already prepared by | Source |
 | --- | --- | --- | --- |
-| Booking traffic grows; more replicas needed | Add replicas; no code change | Stateless API; invariant enforced by the database | ADR-0001, ADR-0003 |
+| Booking traffic grows; more replicas needed | Add replicas; no code change | Stateless API; invariant and booking locks live in the database | ADR-0001, ADR-0003, ADR-0009 |
 | Read latency above the spec §7 targets (`http_server_request_duration_seconds`) | In order: query/index tuning → PgBouncer → read replica for list/availability → cache reference data (11.2) | GiST and `(dealership_id, start_at)` indexes; `/metrics` | Sections 5, 7 |
 | `appointment` table grows very large | Partition by dealership or by month | Every query is scoped by `dealership_id` and a time range | Section 7 |
 | Production authentication | OIDC at an API gateway; per-dealership authorisation | Every booking and list call carries `dealershipId` | A-02, section 1 |
@@ -362,7 +368,7 @@ the detail; sections 11.2 and the triggers in 11.1 are owned here.
 | Risk | Impact | Mitigation | Source |
 | --- | --- | --- | --- |
 | Prisma hides SQLSTATE `23P01` or the constraint name | Retry and error mapping cannot work | Spike feature `constraint-error-mapping` before any booking logic | ADR-0002 |
-| Extreme contention on one slot | Retries exhausted → `409 CONCURRENT_BOOKING_CONFLICT` | Bounded retry; metric `booking_allocation_retries_total`; client may retry | ADR-0003 |
+| Burst of bookings at one dealership | Requests queue on the dealership advisory lock; a lock wait beyond `lock_timeout` (4 s) returns `409 CONCURRENT_BOOKING_CONFLICT`; waiting more than Prisma's `maxWait` (2 s) for a pool connection still returns `500` | Per-dealership lock held for milliseconds; bounded retry and `409 CONCURRENT_BOOKING_CONFLICT` for writes that bypass the service; if a dealership's rate grows, switch to row locks per bay / technician (ADR-0009 alternative) | ADR-0003, ADR-0009 |
 | DST and time-zone bugs | Valid slots rejected or invalid ones accepted | UTC storage, Luxon in dealership zone, DST unit tests | ADR-0007 |
 | Clock skew between replicas | "In the past" / "already started" decided slightly differently per replica | Injected `Clock`; NTP on hosts; skew of a few seconds only matters for requests within seconds of a slot's start, an accepted edge | ADR-0007 |
 | Schema drift from hand-written SQL | An environment runs without the exclusion constraints | CI drift check; `migrate deploy` before the app starts; constraint integration tests | ADR-0002 |

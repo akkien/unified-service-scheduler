@@ -11,6 +11,14 @@ Feature Roadmap in [project-overview.md](project-overview.md).
 - **Tests:** <n> unit, <n> integration / e2e
 -->
 
+## seed-data (2026-12-22)
+
+- **Built:** deterministic, idempotent seed (`prisma/seed-data.ts`, `prisma/seed.ts`, `yarn db:seed` via `tsx`) of the
+  spec scenario with ids matching `examples.http`; Compose `migrate` service runs migrations + seed before the api;
+  appointments never touched. Open: engineer asked for more diverse seed data — options proposed, not yet chosen
+- **ACs covered:** AC-22 (data part; endpoints in `reference-data-api`); scenario enables the AC-05/06/07/08/11/16 demos
+- **Tests:** 10 integration (64 total), unit unchanged (77)
+
 ## constraint-error-mapping (2026-12-22)
 
 - **Built:** spike on how Prisma 7.10.1 + adapter-pg surfaces constraint violations (exclusion name only in message text);

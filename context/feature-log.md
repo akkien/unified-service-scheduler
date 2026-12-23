@@ -11,6 +11,15 @@ Feature Roadmap in [project-overview.md](project-overview.md).
 - **Tests:** <n> unit, <n> integration / e2e
 -->
 
+## tracing (2026-12-23, stretch)
+
+- **Built:** OpenTelemetry SDK preloaded behind the ESM loader (`yarn start`, Docker image): HTTP / Express / Nest / pg / Prisma spans,
+  `booking.allocate` per attempt, `traceId` / `spanId` in log lines (pino mixin), inbound `traceparent`, `traceresponse` header and
+  `request.id` on the server span, `/health/*` and `/metrics` untraced, flush on Nest shutdown; Jaeger 2.23 under profile `observability`;
+  CI trace check `scripts/trace-check.sh`; README "Observability"; ADR-0005 note
+- **ACs covered:** AC-23; spec §7 Observability / Maintainability; AC-28 unchanged
+- **Tests:** 32 new unit (421 total), 7 new integration / e2e (275 total), plus the Compose trace check in CI
+
 ## metrics (2026-12-23, stretch)
 
 - **Built:** `GET /metrics` (unversioned, not in Swagger) via `@prometheus-io/client`, one registry per app: Node default metrics,

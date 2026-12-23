@@ -1,4 +1,5 @@
 - [Confirmed decisions](project_confirmed_decisions.md) — status text+CHECK, drift check, Prisma 7.10.1, lazy connect, neutral ConstraintViolation / no 23P01 name, lead-time rule, 24h horizon; don't re-flag
 - [Accepted booking decisions](project_accepted_booking_decisions.md) — booking-*, queries, cancellation, idempotency, tracing choices; don't re-raise
 - [Running checks](reference_running_checks.md) — nvm/corepack/Docker PATH setup and zsh exit-code gotcha for lint/tests
-- [Defect patterns](defect-patterns.md) — lint exit-code trap, case-sensitive middleware paths, OTel active span in app.use is the Express span, Jaeger poll race, real-loader check recipe
+- [Defect patterns](defect-patterns.md) — lint exit-code trap, isolatedModules hides test type errors, Nest shutdown order, OTel flush timeout, case-sensitive paths, Express span, Jaeger race
+- [Release-readiness decisions](project_release_readiness.md) — latency targets missed = report only; coverage 99.55 %; don't re-raise

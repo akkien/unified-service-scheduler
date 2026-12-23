@@ -1,5 +1,6 @@
 # Local stack (spec §8): `cp .env.example .env && docker compose up --build`.
-# Default services: api + postgres. Jaeger runs under `profiles: [observability]` (ADR-0005). No Prometheus container: any
+# Default services: api + postgres. Jaeger runs under `profiles: [observability]` (ADR-0005), with tracing turned on by
+# `OTEL_SDK_DISABLED=false` in the shell. No Prometheus container: any
 # Prometheus can scrape `api:3000/metrics` (ADR-0005 implementation note 2026-12-23).
 
 services:
@@ -40,7 +41,9 @@ services:
       # .env points DATABASE_URL at localhost for local development; inside Compose the host is `postgres`.
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public
       PORT: 3000
-      # Traces go to the `jaeger` service (profile `observability`); without it the export fails silently (ADR-0005).
+      # Tracing is off unless started with Jaeger: `OTEL_SDK_DISABLED=false docker compose --profile observability up` (the shell value
+      # wins over `.env`). Traces go to the `jaeger` service; without it the export fails and every stop waits for its timeout (ADR-0005).
+      OTEL_SDK_DISABLED: ${OTEL_SDK_DISABLED:-true}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
     ports:
       - '${PORT:-3000}:3000'

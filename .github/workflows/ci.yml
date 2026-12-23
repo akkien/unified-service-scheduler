@@ -91,12 +91,13 @@ jobs:
         run: |
           bash -n scripts/concurrent-booking.sh
           bash -n scripts/trace-check.sh
+          bash -n scripts/load-check.sh
 
       - name: Start stack
         run: |
           cp .env.example .env
-          # `observability` adds Jaeger, for the trace check below (feature `tracing`).
-          docker compose --profile observability up --build --detach --wait --wait-timeout 120
+          # `observability` adds Jaeger and tracing is turned on, for the trace check below (feature `tracing`).
+          OTEL_SDK_DISABLED=false docker compose --profile observability up --build --detach --wait --wait-timeout 120
 
       - name: Health checks (AC-25)
         run: |

@@ -1,4 +1,4 @@
-import { Injectable, type OnModuleDestroy } from '@nestjs/common';
+import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import type { Env } from '../common/config/env.schema';
@@ -11,7 +11,7 @@ const CONNECTION_TIMEOUT_MS = 2_000;
  * answers `/health/live` even while the database is down; readiness reports it (spec AC-25).
  */
 @Injectable()
-export class PrismaService extends PrismaClient implements OnModuleDestroy {
+export class PrismaService extends PrismaClient implements OnApplicationShutdown {
   constructor(config: ConfigService<Env, true>) {
     super({
       adapter: new PrismaPg({
@@ -51,8 +51,12 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
     }
   }
 
-  /** Graceful shutdown (spec §7 Reliability): Nest calls this on SIGTERM via enableShutdownHooks. */
-  async onModuleDestroy(): Promise<void> {
+  /**
+   * Graceful shutdown (spec §7 Reliability: drain HTTP, then close Prisma). On SIGTERM (`enableShutdownHooks`) Nest runs
+   * `onModuleDestroy`, then closes the HTTP server (waiting for the requests still running), then `onApplicationShutdown`: disconnecting
+   * here keeps the pool open for those requests and the server from accepting new ones while the pool drains.
+   */
+  async onApplicationShutdown(): Promise<void> {
     await this.$disconnect();
   }
 }

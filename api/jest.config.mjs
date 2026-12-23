@@ -20,4 +20,6 @@ export default {
   ],
   collectCoverageFrom: ['src/**/*.ts', '!src/main.ts', '!src/**/*.spec.ts', '!src/generated/**'],
   coverageDirectory: 'coverage',
+  // ADR-0006 / spec §7: enforced whenever coverage is collected (`yarn test:cov`, unit + integration merged).
+  coverageThreshold: { './src/modules/appointments/': { lines: 80 } },
 };

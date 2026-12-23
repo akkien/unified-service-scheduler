@@ -18,6 +18,64 @@ and copied here by `/feature complete`; decisions outside a feature are written 
 **Verification performed:** <tests run, manual checks, docs consulted>
 -->
 
+## 2026-12-23 — Feature `release-readiness`
+
+**Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → spec §7 checks → full-codebase `reviewer` pass (changes requested) →
+fixes → demo dry run → clean clone → `complete`.
+
+**Key prompts:**
+
+- "Demo outline outside the repo; AI drafts the first-person texts; add tests if coverage is low; may copy `.env.example`" and "what latency
+  is this?" → the AI explained the spec §7 targets (p95 per request type, 20 concurrent bookings); engineer chose a committed
+  `scripts/load-check.sh`.
+- Latency targets missed at 20 concurrent requests → "report only" (no optimisation in this release).
+- Review: "fix 3, 5, 6–12 as proposed"; for the unbounded tracing flush the engineer asked for a fuller explanation and chose to turn
+  tracing off by default (option C) over bounding the flush in code (option A, recommended).
+
+**AI mistakes:**
+
+- What: graceful shutdown closed the Prisma pool before draining HTTP — `PrismaService` disconnected in `onModuleDestroy`, which Nest runs
+  before closing the HTTP server, so `docker compose stop api` under load gave `500` "Cannot use a pool after calling end on the pool"
+  (since `database-schema`; earlier checks only looked at the exit code). | Detected by: the spec §7 shutdown check under load. | Fix:
+  `onApplicationShutdown`; e2e `test/graceful-shutdown.e2e.int-spec.ts` failed first (server still listening during the pool drain).
+- What: that new test typed the server as supertest's `App` (`.address()`, `.listening`): typecheck and lint failed while the test passed
+  (ts-jest only transpiles with `isolatedModules`); the AI had run only the test. | Detected by: reviewer subagent (BLOCKER). | Fix:
+  `INestApplication<Server>`.
+- What: the first per-endpoint latency probe used `xargs -I%`, which also replaced the `%` in curl's `-w '%{time_total}'`. | Detected by:
+  implausible output (30 000 ms on `/health/live`). | Fix: another placeholder; the script uses `xargs -n 1` (also avoids BSD `xargs -I`'s
+  255-byte limit on the JSON bodies).
+- What (review): ADR-0006's 80 % coverage rule was not enforced; system-design / README drift (metrics "once shipped", constraint names
+  "matched", AC range, feature tags, status block); new script and `test:cov` undocumented and not in CI's `bash -n`; one framing word in
+  this log; the shutdown test did not assert the pool closed. | Detected by: reviewer subagent. | Fix: `coverageThreshold`, wording, docs,
+  CI, assertion (fails without the fix).
+
+**Debugging:**
+
+- Symptom: spec §7 latency missed at 20 concurrent requests although each request alone is fast. | Root cause: the API container is
+  CPU-bound (≈ 100 % of one core, Postgres ≈ 20 %); `GET /availability` costs ≈ 7 ms CPU (`freeSlots` ≈ 3.6 ms on the host: 96 candidates
+  through `assertBookableTime`, Luxon zone conversions, a thrown `DomainError` for ≈ 60 of them), so concurrent calls queue on the event
+  loop; tracing adds ≈ 30 %; bookings at one dealership serialise on its advisory lock (ADR-0009). | How found: per-endpoint probes at
+  concurrency 1 vs 20, `docker stats`, a tracing-off override, a micro-benchmark of `freeSlots`. | Fix: none (engineer: report only).
+- Symptom: `docker compose stop api` took 9 s. | Root cause: tracing on (the old default) without Jaeger; the SDK flush on shutdown waits
+  for the OTLP export timeout. | How found: stop timed with Jaeger (0 s), tracing off (1 s), neither (9 s). | Fix: tracing off by default.
+
+**Rejected or changed proposals:**
+
+- Proposal: optimise `freeSlots` (pre-filter opening hours, non-throwing time policy). | Decision: report only. | Reason: engineer — no
+  behaviour or performance work in the release feature; documented as a known limitation with next steps.
+- Proposal (review MAJOR 2): bound the tracing flush to 2 s in `TracingShutdown`. | Decision: tracing off by default
+  (`OTEL_SDK_DISABLED=true`; `OTEL_SDK_DISABLED=false docker compose --profile observability up` turns it on; CI does). | Reason:
+  engineer's choice.
+- Proposal (review MAJOR 4): state the measured latency in system-design §10 / §11.2. | Decision: not taken; README §3 states it.
+
+**Verification performed:** coverage (`yarn test:cov`, 697 tests): `modules/appointments` 99.55 % lines, threshold check proven to fail at
+100 %; `scripts/load-check.sh` on six fresh stacks (POST p95 229–574 ms, reads 87–160 ms); shutdown under 100 concurrent requests before /
+after the fix; reviewer full-codebase pass (1 BLOCKER, 4 MAJOR, 7 NIT; all AC-01 – AC-28 have named tests, 23 error codes match, raw SQL
+parameterised); demo dry run on a fresh stack with both profiles (book, replay, `409`, `concurrent-booking.sh` 1 of 4, demo page via
+Playwright, Jaeger attribute search, log line by `requestId`); clean clone + feature changes → `docker compose up` → unit 421, integration
+276, web 10; tracing default checked on Compose (off: no `traceresponse`, stop 0 s; on with Jaeger: `trace-check.sh` OK, stop 1 s);
+lint, typecheck, Prettier, build.
+
 ## 2026-12-23 — Feature `tracing` (stretch)
 
 **Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → fresh-stack checks → `review` (changes requested) → fixes →
@@ -102,7 +160,7 @@ the built app with the real loader read-only and confirmed the server-span fix.
 **Rejected or changed proposals:**
 
 - Proposal: an optional Prometheus container under the `observability` profile. | Decision: not built. | Reason: engineer — `/metrics` is
-  the deliverable; any Prometheus can scrape it.
+  what we ship; any Prometheus can scrape it.
 - Proposal (review NIT 3): reword system-design "Jaeger runs locally in Compose" as future tense. | Decision: not taken in this feature.
 
 **Verification performed:** lint, typecheck, Prettier, build, unit (389), integration (268) incl. 15 metrics e2e tests (deltas of

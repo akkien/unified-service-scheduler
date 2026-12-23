@@ -50,11 +50,11 @@ describe('PrismaService', () => {
     await expect(result).resolves.toBe(false);
   });
 
-  it('disconnects on module destroy (graceful shutdown)', async () => {
+  it('spec §7 disconnects on application shutdown, after Nest closed the HTTP server (graceful shutdown)', async () => {
     const service = createService();
     const disconnect = jest.spyOn(service, '$disconnect').mockResolvedValue();
 
-    await service.onModuleDestroy();
+    await service.onApplicationShutdown();
 
     expect(disconnect).toHaveBeenCalledTimes(1);
   });

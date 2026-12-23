@@ -8,6 +8,13 @@ metadata:
 - Implementers report "lint passes" while `yarn lint` exits 1. Always run lint yourself and check the exit code, not `| tail`
   output. Seen 2026-12-23 (metrics): `const { vehicleId: _omitted, ...rest } = BODY` fails `@typescript-eslint/no-unused-vars`
   (the config has no `_` ignore pattern); fixed during the review with `Partial<typeof BODY>` + `delete`.
+- `tsconfig.json` has `isolatedModules: true`, so ts-jest only transpiles: a new test file with type errors still PASSES `yarn test:int`
+  and only `yarn typecheck` / `yarn lint` fail. Seen 2026-12-23 (release-readiness: `app.getHttpServer()` typed as supertest `App`,
+  `.address()` / `.listening` unresolved). Always run typecheck + lint on new test files.
+- Nest shutdown order: `onModuleDestroy` → `beforeApplicationShutdown` → HTTP server close (drain) → `onApplicationShutdown`.
+  Anything closing a resource that requests use (Prisma pool) belongs in `onApplicationShutdown` (fixed 2026-12-23).
+- OTel `sdk.shutdown()` waits for the OTLP export timeout (10 s default) when the collector is absent (default `docker compose up`
+  without the `observability` profile): shutdown took ~9 s, right at Docker's 10 s grace. Check that any flush is time-bounded.
 - Hand-rolled path matching in `app.use` middleware (booking-outcome middleware `pathOf(req.url) !== bookingPath`) is
   case-sensitive while Express/Nest routing is case-insensitive (`router.caseSensitive` false), so `/api/v1/APPOINTMENTS` reaches
   the controller but skips the outcome log/metric. Raised 2026-12-23 as MAJOR; accepted and fixed in `metrics` (path compared

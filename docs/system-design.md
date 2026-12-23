@@ -104,7 +104,7 @@ Compose runs no Prometheus; any Prometheus can scrape `/metrics` (ADR-0005 imple
 6. Domain time policy computes `end = start + duration` and validates past / lead time / horizon / alignment / opening hours in local time (`422`).
 7. Checks the dealership has any qualified technician (`422`).
 8. Inside a transaction: take the dealership and vehicle advisory locks (ADR-0009), look the idempotency key up again (a concurrent twin with the same key holds the same locks, so it has committed by now and is replayed instead of failing the vehicle check), then the vehicle overlap check, select free bays and free qualified technicians (ordered by `code`), insert the appointment with the first pair. The DB exclusion constraints remain the final guard; on `23P01` the attempt is retried (section 8).
-9. Commit → `201` + `Location`; one structured `booking.outcome` log line is emitted for every booking response, success or error (spec AC-28); `booking_requests_total{outcome}` once metrics ship (stretch).
+9. Commit → `201` + `Location`; one structured `booking.outcome` log line is emitted for every booking response, success or error (spec AC-28); it also increments `booking_requests_total{outcome}` (AC-24).
 
 The evaluation order is defined once in spec FR-2.
 
@@ -206,8 +206,8 @@ ESM-only, so the ESM loader hook comes first); auto spans for HTTP, Express, Nes
 (parameterised SQL text only); manual span `booking.allocate` per allocation attempt (attributes: `attempt`, `outcome` =
 `confirmed` / `replayed` / `overlap` / error code, `bay.id`, `technician.id`). An inbound `traceparent` makes the request part of the
 caller's trace; the response hands it back in `traceresponse` (W3C Trace Context Level 2), and the server span carries `request.id`.
-`/health/*` and `/metrics` are not traced. Exported via OTLP/HTTP to Jaeger (Compose profile `observability`); `OTEL_SDK_DISABLED=true`
-turns it off. Logs get `traceId` / `spanId` from the active span (a pino mixin).
+`/health/*` and `/metrics` are not traced. Exported via OTLP/HTTP to Jaeger (Compose profile `observability`); off by default (`OTEL_SDK_DISABLED=true` in
+`.env.example`, `false` turns it on together with Jaeger, as the shutdown flush would otherwise wait for the export timeout). Logs get `traceId` / `spanId` from the active span (a pino mixin).
 
 **Health** — `/health/live` (process) and `/health/ready` (DB) for container orchestration.
 
@@ -215,14 +215,43 @@ Correlation: `requestId` appears in the response header, the problem+json body, 
 `traceId` links logs, the `traceresponse` header and Jaeger.
 
 ## 6. How GenAI assisted the design phase
-> To be completed by the engineering team as the project progresses. Evidence lives in [ai-log.md](ai-log.md).
 
-- **Tooling & setup:** _e.g. Claude Code with a project `CLAUDE.md`, `context/` files, the `/feature` skill workflow, read-only `reviewer` subagent._
-- **Requirement analysis:** _how the AI surfaced ambiguities (spec §4) and which assumptions were corrected or rejected (e.g. ORM choice)._
-- **Design exploration:** _alternatives the AI proposed for double-booking prevention and how they were evaluated (ADR-0003)._
-- **Validation of AI output:** _how designs were challenged — e.g. concurrency reasoning checked against PostgreSQL semantics, verified by AC-11 tests._
-- **What I decided myself vs delegated:** _…_
-- **Lessons:** _…_
+Evidence: [ai-log.md](ai-log.md) (dated entries per feature). The delivery side (testing, review, final quality) is in the README
+"AI Collaboration Narrative".
+
+- **Tooling & setup:** Claude Code in VS Code. `CLAUDE.md` loads the project context (`context/`: overview, coding standards, AI
+  interaction rules, current feature) every session; `docs/spec.md` (numbered FR / AC / A) and `docs/adr/` are the sources of truth.
+  The `/feature` skill runs each roadmap item as load → plan → implement → test → review → complete; a read-only `reviewer` subagent
+  checks each feature against its ACs and ADRs; a `refactor-scanner` subagent looks for duplication on request.
+- **Requirement analysis:** the AI read the whole requirements document and had to list every ambiguity with a proposed assumption,
+  then stop. The engineering lead reviewed the 24 points one by one (spec §4): the ORM proposal (Drizzle) was replaced by Prisma, with
+  its consequence recorded in ADR-0002 (custom SQL migrations, drift check, a spike); cancellation and idempotency moved into scope
+  (A-17, A-19, ADR-0008). Later questions corrected AI assumptions the analysis had missed: a slot was bookable 1 ms before it starts
+  (now a minimum lead time, A-20), and "real-time availability" rules out caching occupancy, not reference data (§11.2).
+- **Design exploration:** for double-booking the AI compared an application-level check, row locks (`SELECT … FOR UPDATE`),
+  `SERIALIZABLE` isolation, a per-dealership advisory lock, a Redis lock and database exclusion constraints, and recommended the
+  constraints as the final guard (ADR-0003). It also compared result shapes for
+  constraint errors (domain errors thrown by the mapper vs a neutral `ConstraintViolation`) and, after the spike, ways to identify the
+  violated constraint (regex on the message vs structured SQLSTATE). When the concurrency test exposed deadlocks it offered three
+  fixes: ordered row locks (its recommendation), retrying deadlocks, or a per-dealership advisory lock; the lead chose the advisory lock
+  because booking volume per dealership is low (ADR-0009).
+- **Validation of AI output:** designs were challenged with questions rather than accepted as written — "where is concurrency
+  handled?" made the AI re-walk every write path and found that cancel was read-then-write (fixed with a conditional `UPDATE`, AC-21).
+  Assumptions about libraries were tested before building on them: the `constraint-error-mapping` spike ran against PostgreSQL 17
+  before any booking logic, and the AC-11 test fires 20 parallel bookings through the full HTTP stack, ten rounds per scenario, on a
+  real database. Package choices were checked against npm (deprecations caught for `prom-client` and `sdk-trace-base`) and library
+  docs.
+- **What I decided myself vs delegated:** I kept the decisions that shape the system or its risk: scope and assumptions, Prisma, Yarn,
+  the concurrency approach, the idempotency rule (hash the body as received), the list-query semantics, the lead-time rule, and which
+  review findings to fix or accept. I delegated option analysis, first drafts of the spec, this document, the implementation and
+  its tests, and I verified them through the AC-named tests, the reviewer subagent and my own questions.
+- **Lessons:**
+  - Asking the AI to stop after listing assumptions was the most valuable step: corrections at that point cost minutes.
+  - The AI is fluent but over-confident about details (library behaviour, edge cases of time and concurrency). A design claim was only
+    trusted once a test against the real dependency proved it; two of the most important design changes (the spike result and the
+    advisory lock) came from such tests, not from discussion.
+  - Short "why?" questions found more design flaws than long instructions; keeping one source of truth per fact (ACs, ADRs, the AI log)
+    made every change traceable.
 
 ---
 
@@ -309,7 +338,7 @@ erDiagram
 
 Integrity rules beyond the diagram (SQL in migrations, ADR-0002):
 - `CHECK (end_at > start_at)`; `CHECK (duration_minutes > 0)`; `CHECK (closes_at > opens_at)`; `CHECK (status IN ('CONFIRMED', 'CANCELLED'))` (`status` is `text`, not a Postgres enum).
-- Exclusion constraints on bay, technician and vehicle over `tstzrange(start_at, end_at, '[)')` where `status = 'CONFIRMED'` (ADR-0003): `appointment_no_bay_overlap`, `appointment_no_technician_overlap`, `appointment_no_vehicle_overlap` (names are matched by the error mapping).
+- Exclusion constraints on bay, technician and vehicle over `tstzrange(start_at, end_at, '[)')` where `status = 'CONFIRMED'` (ADR-0003): `appointment_no_bay_overlap`, `appointment_no_technician_overlap`, `appointment_no_vehicle_overlap` (names are stable; violations are detected by SQLSTATE `23P01`, not by name — ADR-0002 note).
 - Composite FKs `(service_bay_id, dealership_id)` and `(technician_id, dealership_id)` → resources must belong to the appointment's dealership (AC-07) even if application code is wrong.
 - Index `(dealership_id, start_at)` for list queries.
 - `end_at` is stored (not derived) so the appointment keeps its duration if a service type's duration changes later.

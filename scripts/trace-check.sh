@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# End-to-end trace check against the Compose stack started with `--profile observability` (feature `tracing`, ADR-0005).
+# End-to-end trace check against the Compose stack started with tracing on and `--profile observability` (feature `tracing`, ADR-0005).
 #
 # Jest cannot run the OpenTelemetry ESM loader that `api/Dockerfile` starts the app with, so this is the check that the real image
 # traces: one booking sent with a caller `traceparent` must come back with a `traceresponse` of the same trace, and Jaeger must hold
 # that trace as a child of the caller's span, with the Nest handler, `booking.allocate`, Prisma and pg spans inside it. The span id in
 # `traceresponse` must be the HTTP server span, tagged with the request's `request.id`.
-# Run by the CI `compose` job; locally: `docker compose --profile observability up --build -d`, then `scripts/trace-check.sh`.
+# Run by the CI `compose` job; locally: `OTEL_SDK_DISABLED=false docker compose --profile observability up --build -d`, then
+# `scripts/trace-check.sh`.
 #
 #   BASE_URL    default http://localhost:3000
 #   JAEGER_URL  default http://localhost:16686

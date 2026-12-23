@@ -11,6 +11,15 @@ Feature Roadmap in [project-overview.md](project-overview.md).
 - **Tests:** <n> unit, <n> integration / e2e
 -->
 
+## metrics (2026-12-23, stretch)
+
+- **Built:** `GET /metrics` (unversioned, not in Swagger) via `@prometheus-io/client`, one registry per app: Node default metrics,
+  `http_server_request_duration_seconds` (method, route template or `unmatched`, status; every request), `booking_requests_total{outcome}`
+  (same outcome as the AC-28 log), `booking_allocation_retries_total`, `appointments_cancelled_total`; booking path matched
+  case-insensitively; no Prometheus container; ADR-0005 note
+- **ACs covered:** AC-24; AC-28 (case-insensitive path fix); FR-10
+- **Tests:** 10 new unit (389 total), 16 new integration / e2e (268 total)
+
 ## demo-web (2026-12-23, stretch)
 
 - **Built:** `web/` React 19 + Vite + Tailwind v4 demo page (FR-8 selects, slots from FR-11, manual ISO field; appointment or problem panel,

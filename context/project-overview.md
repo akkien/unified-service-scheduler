@@ -23,7 +23,7 @@ Full goal, users and user stories: [docs/spec.md §1–§3](../docs/spec.md).
 - class-validator / class-transformer, `@nestjs/swagger` (OpenAPI at `/docs`); Zod for env validation (`@nestjs/config` `validationSchema`).
 - Luxon for time-zone maths (ADR-0007).
 - Jest + Supertest + Testcontainers (ADR-0006).
-- nestjs-pino, prom-client, OpenTelemetry → Jaeger (ADR-0005; metrics and tracing are stretch features).
+- nestjs-pino, `@prometheus-io/client`, OpenTelemetry → Jaeger (ADR-0005; metrics and tracing are stretch features).
 - Docker Compose, GitHub Actions.
 
 Justifications: [docs/system-design.md §4](../docs/system-design.md).

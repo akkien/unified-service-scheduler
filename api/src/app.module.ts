@@ -11,6 +11,7 @@ import { AppointmentsModule } from './modules/appointments/appointments.module';
 import { HealthModule } from './modules/health/health.module';
 import { ReferenceDataModule } from './modules/reference-data/reference-data.module';
 import { AppLoggerModule } from './observability/logger/logger.module';
+import { MetricsModule } from './observability/metrics/metrics.module';
 import { PrismaModule } from './prisma/prisma.module';
 
 export type AppModuleOptions = Pick<ConfigModuleOptions, 'ignoreEnvFile' | 'envFilePath'> & {
@@ -36,6 +37,7 @@ export class AppModule {
           ignoreEnvFile: options.ignoreEnvFile ?? false,
         }),
         AppLoggerModule.forRoot(options.logDestination),
+        MetricsModule,
         ClockModule,
         PrismaModule,
         HealthModule,

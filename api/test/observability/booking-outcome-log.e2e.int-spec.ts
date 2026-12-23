@@ -109,6 +109,16 @@ describe('booking.outcome log (e2e, AC-28)', () => {
     });
   });
 
+  it('AC-28 a booking posted with another letter case (/api/v1/Appointments/, routed case-insensitively) logs one line too', async () => {
+    const response = await request(url)
+      .post('/api/v1/Appointments/')
+      .set('Content-Type', 'application/json')
+      .send(BODY);
+
+    expect(response.status).toBe(201);
+    expect(onlyOutcome(response)).toMatchObject({ outcome: 'confirmed', attempts: 1 });
+  });
+
   it('AC-28 the line carries ids only: no body, no customer or vehicle data, no idempotency key', async () => {
     const response = await post(BODY, 'secret-client-key');
 

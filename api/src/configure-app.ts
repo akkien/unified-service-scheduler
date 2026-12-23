@@ -3,6 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { Logger } from 'nestjs-pino';
 import type { Env } from './common/config/env.schema';
 import { bookingOutcomeMiddleware } from './observability/booking-outcome/booking-outcome.middleware';
+import { httpMetricsMiddleware } from './observability/metrics/http-metrics.middleware';
+import { Metrics } from './observability/metrics/metrics';
 
 export const API_PREFIX = 'api/v1';
 
@@ -10,9 +12,12 @@ export const API_PREFIX = 'api/v1';
 export function configureApp(app: INestApplication): void {
   const logger = app.get(Logger);
   app.useLogger(logger);
-  // Before Nest's body parser (registered at init), so the booking outcome log also sees malformed JSON (spec AC-28).
-  app.use(bookingOutcomeMiddleware(`/${API_PREFIX}/appointments`, logger));
-  app.setGlobalPrefix(API_PREFIX, { exclude: ['health/live', 'health/ready'] });
+  const metrics = app.get(Metrics);
+  // Both before Nest's body parser (registered at init), so requests it rejects (malformed JSON) are timed, logged and counted
+  // (spec AC-24, AC-28).
+  app.use(httpMetricsMiddleware(metrics));
+  app.use(bookingOutcomeMiddleware(`/${API_PREFIX}/appointments`, logger, metrics));
+  app.setGlobalPrefix(API_PREFIX, { exclude: ['health/live', 'health/ready', 'metrics'] });
   notFoundEverywhere(app);
   // Only the configured origins (the demo page, AC-27); spec §7 Security. Exposed headers let the page read ids and the replay flag.
   app.enableCors({

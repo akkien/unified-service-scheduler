@@ -203,7 +203,7 @@ describe('HTTP foundation (e2e)', () => {
 
   it.each([
     ['outside the /api/v1 prefix', 'get', '/does-not-exist'],
-    ['a stretch endpoint not built yet', 'get', '/metrics'],
+    ['a wrong method on /metrics', 'post', '/metrics'],
     ['under an excluded path', 'get', '/health/unknown'],
     ['a wrong method on an excluded route', 'post', '/health/live'],
   ] as const)(

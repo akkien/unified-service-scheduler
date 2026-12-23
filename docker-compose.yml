@@ -1,5 +1,6 @@
 # Local stack (spec §8): `cp .env.example .env && docker compose up --build`.
-# Default services: api + postgres. Prometheus / Jaeger join later under `profiles: [observability]` (ADR-0005).
+# Default services: api + postgres. Jaeger joins later under `profiles: [observability]` (ADR-0005). No Prometheus container: any
+# Prometheus can scrape `api:3000/metrics` (ADR-0005 implementation note 2026-12-23).
 
 services:
   postgres:
@@ -62,7 +63,7 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-  # Observability (features `metrics`, `tracing`): `prometheus` and `jaeger` go here with `profiles: [observability]`.
+  # Observability (feature `tracing`): `jaeger` goes here with `profiles: [observability]`.
 
 volumes:
   pgdata:

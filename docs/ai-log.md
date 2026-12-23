@@ -18,6 +18,49 @@ and copied here by `/feature complete`; decisions outside a feature are written 
 **Verification performed:** <tests run, manual checks, docs consulted>
 -->
 
+## 2026-12-23 — Feature `metrics` (stretch)
+
+**Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → `review` (reviewer subagent, changes requested) → fixes → `complete`.
+
+**Key prompts:**
+
+- "prom-client is deprecated, propose another package" → `@prometheus-io/client` (same codebase under the Prometheus org); ADR-0005
+  implementation note instead of a new ADR.
+- "Replay label, registry: as proposed; observe every request; no Prometheus container" — spec AC-24 now names `replayed`, the route
+  template / `unmatched`, the retries and cancelled counters; README / Compose comments / system-design drop the Prometheus container.
+- "Hide /metrics from Swagger" — exception recorded in `context/coding-standards.md`.
+- "Review: fix the MAJOR, NIT 2 and NIT 4 as proposed"; "merge the reviewer memory into the root folder".
+
+**AI mistakes:**
+
+- What: proposed `prom-client` `^15.1.3` (the name in ADR-0005) without checking npm's `deprecated` field. | Detected by: the engineer. |
+  Fix: `yarn npm info` confirmed "replaced by @prometheus-io/client"; switched, pinned `~0.16.1` (0.x, Apache-2.0).
+- What: documented `/metrics` in Swagger (following "every endpoint ships with Swagger docs"), departing from the agreed plan. | Detected
+  by: the engineer. | Fix: `@ApiExcludeController`; the exception is written into the coding standards.
+- What: the booking-outcome middleware matched the path case-sensitively while Express / Nest route case-insensitively, so
+  `POST /api/v1/Appointments` booked without a `booking.outcome` line or a `booking_requests_total` increment (AC-24, AC-28; since
+  `booking-outcome-log`). | Detected by: reviewer subagent (MAJOR). | Fix: compare lower-cased; e2e tests for both ACs failed first.
+- What (review NITs): each `new Metrics()` in unit tests started default-metrics timers that cannot be stopped; ADR note omitted the
+  licence change. | Detected by: reviewer subagent. | Fix: a stub in `cancellation.service.spec.ts`; ADR-0005 note states Apache-2.0 and
+  the process-long timers.
+
+**Debugging:**
+
+- Symptom: full `test:int` 265/266 — `http-foundation` "unknown route a stretch endpoint not built yet" got 200. | Root cause: the test used
+  `GET /metrics` as its example of a missing route; the route now exists. | How found: failing test; the AI stopped and asked instead of
+  editing it. | Fix (engineer-approved): the example became `POST /metrics` (wrong method, same coverage).
+
+**Rejected or changed proposals:**
+
+- Proposal: an optional Prometheus container under the `observability` profile. | Decision: not built. | Reason: engineer — `/metrics` is
+  the deliverable; any Prometheus can scrape it.
+- Proposal (review NIT 3): reword system-design "Jaeger runs locally in Compose" as future tense. | Decision: not taken in this feature.
+
+**Verification performed:** lint, typecheck, Prettier, build, unit (389), integration (268) incl. 15 metrics e2e tests (deltas of
+`/metrics` before / after each request) and the AC-28 log suite; a mutation check (retries counted as `attempts` instead of
+`attempts - 1`) failed 2 tests. Note: the e2e test "AC-24 a DTO validation 400 …" was written outside the AI's actions during the review
+(its first version failed lint with an unused `_omitted`; the committed version uses `Partial` + `delete`).
+
 ## 2026-12-23 — Feature `demo-web` (stretch)
 
 **Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → browser check (Playwright) → `review` (reviewer subagent, changes

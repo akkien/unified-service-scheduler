@@ -18,7 +18,8 @@ Update on .md files must follow rules at <https://github.com/DavidAnson/markdown
 - Controllers are thin: parse/validate DTO → call one service method → map result. No business rules in controllers
 - Database access only through repositories / `PrismaService`
 - Inject `Clock` instead of calling `new Date()` / `DateTime.now()` in domain code
-- Every endpoint ships with its Swagger docs (`@nestjs/swagger`): request DTO, success response and every problem+json error status
+- Every endpoint ships with its Swagger docs (`@nestjs/swagger`): request DTO, success response and every problem+json error status.
+  Exception: `GET /metrics` (Prometheus text for the scraper, not the JSON API; engineer, 2026-12-23)
 
 ## File Organization
 

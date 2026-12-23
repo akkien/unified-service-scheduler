@@ -363,6 +363,7 @@ GET {{api}}/does-not-exist
 X-Request-Id: demo-req-002
 # Expect 404, code ROUTE_NOT_FOUND, requestId demo-req-002 in the body and the X-Request-Id header.
 
-### 7c. Prometheus metrics (AC-24) — needs the stretch feature `metrics`
+### 7c. Prometheus metrics (AC-24, FR-10; not under /api/v1)
 GET {{baseUrl}}/metrics
-# Expect 404 ROUTE_NOT_FOUND until `metrics` ships; then 200 text/plain with http_server_request_duration_seconds.
+# Expect 200 text/plain; version=0.0.4 with http_server_request_duration_seconds, booking_requests_total (one series per outcome seen
+# so far, e.g. outcome="confirmed" after 1a), booking_allocation_retries_total, appointments_cancelled_total and process_cpu_seconds_total.

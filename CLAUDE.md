@@ -19,10 +19,10 @@ Architecture: `docs/system-design.md`. Reference table: `context/project-overvie
 ## Commands
 
 > `yarn` commands run from `api/`, `docker compose` from the repo root. Everything exists except the observability profile
-> (`metrics`, `tracing`). Keep this block accurate.
+> (`tracing`). Keep this block accurate.
 
 - **Full stack**: `cp .env.example .env && docker compose up --build` (postgres → migrate + seed → api); `docker compose down -v` resets the DB;
-  add `--profile observability` for prometheus + jaeger once added
+  add `--profile observability` for jaeger once `tracing` is added; Prometheus metrics at `GET /metrics` (no Prometheus container)
 - **Infra only**: `docker compose up -d postgres`
 - **Install**: `cd api && yarn install --immutable && yarn db:generate` (Prisma client → `src/generated/prisma`, gitignored)
 - **Migrate**: `yarn db:migrate` (prisma migrate dev; new constraint SQL: `yarn prisma migrate dev --create-only --name <x>`, then edit);

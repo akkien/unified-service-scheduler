@@ -118,7 +118,7 @@ Default context unless stated: dealership D1 open Mon 08:00–18:00 local, servi
 - **AC-25 Health** — `/health/live` → `200` while the process runs; `/health/ready` → `200` when DB reachable, `503` problem+json `DATABASE_UNAVAILABLE` otherwise.
 
 ### Stretch
-- **AC-24 Metrics** — `/metrics` exposes `http_server_request_duration_seconds` (method, route, status) and `booking_requests_total{outcome}` where `outcome` is `confirmed` or the error code; each booking request increments exactly one outcome.
+- **AC-24 Metrics** — `/metrics` exposes Node default metrics, `http_server_request_duration_seconds` (method, route, status; `route` is the matched route template, or `unmatched` when no route handled the request; every request is observed, `/metrics` and `/health/*` included), `booking_requests_total{outcome}` where `outcome` is the same value as the AC-28 log (`confirmed`, `replayed` or the error code), `booking_allocation_retries_total` (allocation attempts after the first, FR-3) and `appointments_cancelled_total` (successful cancels only, FR-6); each booking request increments exactly one outcome.
 - **AC-26 Availability** — for a seeded day, returned slots match what FR-1 would accept; slots blocked by busy bays/technicians or outside hours are absent.
 - **AC-27 Demo UI** — the React page lets a user pick dealership, service type, customer/vehicle and start time, submit, and see the confirmed appointment or the error `code`/`detail`.
 

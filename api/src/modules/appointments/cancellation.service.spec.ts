@@ -1,4 +1,5 @@
 import { FixedClock } from '../../common/clock/fixed-clock';
+import type { Metrics } from '../../observability/metrics/metrics';
 import type { AppointmentView } from './appointment-view';
 import type { AppointmentsRepository } from './appointments.repository';
 import { CancellationService } from './cancellation.service';
@@ -38,12 +39,16 @@ function fakeRepository() {
 describe('CancellationService', () => {
   let repo: ReturnType<typeof fakeRepository>;
   let service: CancellationService;
+  let cancelled: jest.Mock;
 
   beforeEach(() => {
     repo = fakeRepository();
+    // A stub, not `new Metrics()`: each real instance starts default-metrics timers that live as long as the process.
+    cancelled = jest.fn();
     service = new CancellationService(
       repo as unknown as AppointmentsRepository,
       new FixedClock(NOW),
+      { appointmentCancelled: cancelled } as unknown as Metrics,
     );
   });
 
@@ -53,9 +58,20 @@ describe('CancellationService', () => {
     expect(repo.findAppointment).toHaveBeenCalledWith('a1');
   });
 
+  it('AC-24 a successful cancel increments appointments_cancelled_total once', async () => {
+    await service.cancel('a1');
+
+    expect(cancelled).toHaveBeenCalledTimes(1);
+  });
+
   describe('no row updated → the re-read chooses the error (AC-21)', () => {
     beforeEach(() => {
       repo.cancelAppointment.mockResolvedValue(false);
+    });
+
+    afterEach(() => {
+      // AC-24: a rejected cancel (404 / 409 / 422) is not counted.
+      expect(cancelled).not.toHaveBeenCalled();
     });
 
     it('AC-21 unknown id → APPOINTMENT_NOT_FOUND', async () => {

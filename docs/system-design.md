@@ -50,12 +50,12 @@ flowchart LR
     REF["Reference-data module<br/>dealerships · service types · customers"]
     AVAIL["Availability module<br/>(stretch)"]
     HEALTH["Health module"]
-    OBS["Observability<br/>pino · prom-client · OTel SDK"]
+    OBS["Observability<br/>pino · @prometheus-io/client · OTel SDK"]
     PRISMA["PrismaService"]
   end
 
   PG[("PostgreSQL 17<br/>exclusion constraints")]
-  PROM["Prometheus"]
+  PROM["Prometheus<br/>(any; not in Compose)"]:::future
   JAEGER["Jaeger"]
   LOGS["stdout → log aggregator<br/>(production)"]:::future
 
@@ -72,8 +72,8 @@ flowchart LR
   classDef future stroke-dasharray: 5 5
 ```
 
-Runtime topology in Docker Compose: `api`, `postgres`; `prometheus` and `jaeger` under the profile `observability`
-(+ `web` if built). Tracing is a stretch feature (ADR-0005 implementation note).
+Runtime topology in Docker Compose: `api`, `postgres`; `jaeger` under the profile `observability` (+ `web` under `demo`).
+Tracing is a stretch feature; Compose runs no Prometheus, which any Prometheus can add by scraping `/metrics` (ADR-0005 implementation notes).
 
 ## 2. Components
 
@@ -91,7 +91,7 @@ Runtime topology in Docker Compose: `api`, `postgres`; `prometheus` and `jaeger`
 | **Observability** | Logger, metrics registry and `/metrics`, OTel SDK bootstrap (section 5). |
 | **PrismaService** | Single DB client, transactions, error mapping (ADR-0002). |
 | **PostgreSQL** | Source of truth and final guard against double-booking via exclusion constraints (ADR-0003). |
-| **Prometheus / Jaeger** | Local metrics and tracing back-ends; replaceable by any Prometheus/OTLP-compatible service. |
+| **Prometheus / Jaeger** | Metrics and tracing back-ends: Jaeger runs locally in Compose; Prometheus is external (scrapes `/metrics`). Replaceable by any Prometheus/OTLP-compatible service. |
 
 ## 3. Data flow
 
@@ -174,7 +174,7 @@ sequenceDiagram
 | Validation / API docs | class-validator, `@nestjs/swagger` | Nest-native; DTOs double as the OpenAPI contract. | 0004 |
 | Time | Luxon | Safe IANA time-zone/DST maths. | 0007 |
 | Logging | nestjs-pino | Fast structured JSON, request context. | 0005 |
-| Metrics | prom-client + Prometheus | De-facto standard, simple. | 0005 |
+| Metrics | `@prometheus-io/client` (successor of prom-client) + Prometheus | De-facto standard, simple. | 0005 |
 | Tracing | OpenTelemetry SDK → Jaeger (OTLP) | Vendor-neutral, auto-instrumentation incl. Prisma. | 0005 |
 | Testing | Jest, Supertest, Testcontainers | Real Postgres for constraint/concurrency guarantees. | 0006 |
 | Packaging | Docker multi-stage, Docker Compose | One-command local run. | — |
@@ -193,8 +193,8 @@ Errors log `code` and (for 5xx) the stack; request bodies and customer details a
 **Metrics** *(stretch, spec AC-24)* (`/metrics`, Prometheus):
 | Metric | Type | Labels | Use |
 |---|---|---|---|
-| `http_server_request_duration_seconds` | histogram | method, route, status | RED: rate, errors, latency (p95 target, spec §7) |
-| `booking_requests_total` | counter | outcome (`confirmed` or error code) | Success rate; capacity pressure (`NO_BAY_AVAILABLE` vs `NO_QUALIFIED_TECHNICIAN_AVAILABLE`) |
+| `http_server_request_duration_seconds` | histogram | method, route (template or `unmatched`), status | RED: rate, errors, latency (p95 target, spec §7); every request |
+| `booking_requests_total` | counter | outcome (`confirmed`, `replayed` or error code, as the AC-28 log) | Success rate; capacity pressure (`NO_BAY_AVAILABLE` vs `NO_QUALIFIED_TECHNICIAN_AVAILABLE`) |
 | `booking_allocation_retries_total` | counter | — | Contention signal |
 | `appointments_cancelled_total` | counter | — | Business trend |
 | Node default metrics | various | — | Event-loop lag, heap, GC |

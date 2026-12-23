@@ -48,7 +48,7 @@ docker compose up --build
 | `http://localhost:3000/health/ready` | Readiness (`503` while the database is unreachable) |
 | `http://localhost:3000/docs` | Swagger UI (OpenAPI generated from the code; JSON at `/docs-json`) |
 | `http://localhost:3000/metrics` | Prometheus metrics (text format; scrape it with any Prometheus) |
-| `http://localhost:16686` | Jaeger traces *(feature `tracing`, stretch; same profile)* |
+| `http://localhost:16686` | Jaeger traces *(stretch; `docker compose --profile observability up --build`, see [Observability](#observability))* |
 | `http://localhost:5173` | React demo page *(stretch; `docker compose --profile demo up --build`)* |
 
 Migrations and the deterministic seed run on start (one-shot `migrate` service; the seed never touches appointments); then open
@@ -68,6 +68,23 @@ yarn db:migrate
 yarn db:seed                    # reference data (idempotent)
 yarn start:dev
 ```
+
+## Observability
+
+- **Logs:** JSON on stdout (`docker compose logs api`). Every line of a request has its `requestId` (the `X-Request-Id` response header,
+  also in problem+json bodies); each booking request writes one `booking.outcome` line.
+- **Metrics:** `GET /metrics` (Prometheus text format).
+- **Traces** *(stretch)*: `docker compose --profile observability up --build`, then open Jaeger at `http://localhost:16686`, service
+  `unified-service-scheduler-api`. To find one request:
+  - by its request id: *Tags* `request.id=<X-Request-Id>`;
+  - by trace id: copy `traceId` from a log line, or from the `traceresponse` response header (`00-<traceId>-<spanId>-01`), into the
+    search box.
+
+  A booking shows the HTTP and Nest spans, one `booking.allocate` span per allocation attempt (`attempt`, `outcome`, `bay.id`,
+  `technician.id`) and the Prisma / SQL spans of its transaction. Send a `traceparent` header to make the request part of your own trace.
+  `scripts/trace-check.sh` checks all of this against a running stack (CI runs it). Tracing runs with `yarn start` and in Compose, not with
+  `yarn start:dev`; `OTEL_SDK_DISABLED=true` in the process environment turns it off (Compose passes `.env`; for `yarn start`, export it in
+  the shell, as the SDK starts before `.env` is read). Without the profile, spans are dropped silently.
 
 ## Demo page (optional)
 

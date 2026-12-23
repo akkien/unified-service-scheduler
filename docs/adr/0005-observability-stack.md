@@ -51,3 +51,28 @@ Feature `metrics`, decision unchanged (engineer):
 - **Outcome label:** `booking_requests_total{outcome}` uses the AC-28 log vocabulary, so a replay is `replayed` (spec AC-24).
 - **No Prometheus container for now:** Compose does not run Prometheus. Any Prometheus can scrape `GET /metrics`. The `observability`
   profile will hold Jaeger only (feature `tracing`).
+
+## Implementation note (2026-12-23, tracing)
+
+Feature `tracing`, decision unchanged (engineer):
+
+- **Start-up:** NestJS 12 is ESM-only, so the app starts with `node --import ./otel-register.mjs --require ./dist/tracing.js dist/main`
+  (`yarn start`, the Docker image). The first file registers the OpenTelemetry ESM loader hook; `tracing.ts` starts the stable `NodeSDK`
+  (not the experimental `startNodeSdk`) with the HTTP, Express, Nest, pg and Prisma instrumentations. `yarn start:dev` runs without tracing.
+  Jest cannot run the loader, so CI checks a real trace on the Compose stack (`scripts/trace-check.sh`).
+- **Configuration:** the SDK reads `OTEL_*` itself, before Nest and the Zod env check. Metric and log exporters are off
+  (`OTEL_METRICS_EXPORTER` / `OTEL_LOGS_EXPORTER` default `none`): metrics are Prometheus, logs are pino. No diagnostic logger, so a
+  missing Jaeger drops spans silently. Buffered spans are flushed by a Nest `onApplicationShutdown` hook (after the HTTP server closed),
+  best effort; a SIGTERM before `enableShutdownHooks()` (during `NestFactory.create`) keeps Node's default exit.
+- **Log link:** a pino `mixin` adds `traceId` / `spanId` (camelCase, like `requestId`) from the active span, instead of
+  `@opentelemetry/instrumentation-pino`, which writes `trace_id` / `span_id` and supports pino below 11 only.
+- **Propagation:** an inbound `traceparent` is joined (also allowed by CORS). The API calls no other service, so "out" means the
+  `traceresponse` response header (W3C Trace Context Level 2), exposed by CORS. The HTTP server span carries `request.id`. It is
+  recorded per request by the HTTP instrumentation's `requestHook`: inside `app.use` middleware the active span is an Express layer
+  span, not the server span.
+- **Not traced:** `/health/*` and `/metrics` (probes and scrapes every few seconds).
+- **`booking.allocate`:** one span per allocation attempt; `outcome` is `confirmed`, `replayed`, `overlap` (retried) or the error code;
+  status ERROR on a thrown error, without its message (it may carry SQL). pg spans record parameterised SQL text, never values.
+- **Server span attributes:** the HTTP instrumentation's defaults are kept, including client IP and user agent (engineer, 2026-12-23):
+  acceptable for a local Jaeger; drop them (e.g. a span processor) before traces leave the developer machine.
+- **Jaeger:** `jaegertracing/jaeger:2.23.0` all-in-one, in-memory, profile `observability`; UI on 16686, OTLP/HTTP on 4318.

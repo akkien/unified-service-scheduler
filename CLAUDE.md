@@ -18,17 +18,18 @@ Architecture: `docs/system-design.md`. Reference table: `context/project-overvie
 
 ## Commands
 
-> `yarn` commands run from `api/`, `docker compose` from the repo root. Everything exists except the observability profile
-> (`tracing`). Keep this block accurate.
+> `yarn` commands run from `api/`, `docker compose` from the repo root. Keep this block accurate.
 
 - **Full stack**: `cp .env.example .env && docker compose up --build` (postgres → migrate + seed → api); `docker compose down -v` resets the DB;
-  add `--profile observability` for jaeger once `tracing` is added; Prometheus metrics at `GET /metrics` (no Prometheus container)
+  add `--profile observability` for Jaeger (http://localhost:16686; `scripts/trace-check.sh` checks a booking trace); Prometheus metrics at
+  `GET /metrics` (no Prometheus container)
 - **Infra only**: `docker compose up -d postgres`
 - **Install**: `cd api && yarn install --immutable && yarn db:generate` (Prisma client → `src/generated/prisma`, gitignored)
 - **Migrate**: `yarn db:migrate` (prisma migrate dev; new constraint SQL: `yarn prisma migrate dev --create-only --name <x>`, then edit);
   `yarn db:deploy` applies migrations without prompts (Compose / CI)
 - **Seed**: `yarn db:seed` (idempotent upsert of reference data, never touches appointments; IDs used by `docs/api/examples.http`)
-- **Dev server**: `yarn start:dev` (runs on `http://localhost:3000`)
+- **Dev server**: `yarn start:dev` (runs on `http://localhost:3000`, no tracing); `yarn start` runs `dist/` with the OpenTelemetry loader
+  (`node --import ./otel-register.mjs --require ./dist/tracing.js dist/main`)
 - **Unit tests**: `yarn test`
 - **Integration / e2e tests**: `yarn test:int` (needs Docker for Testcontainers)
 - **Single test file**: `yarn test src/common/clock/fixed-clock.spec.ts` / `yarn test:int test/smoke.int-spec.ts`

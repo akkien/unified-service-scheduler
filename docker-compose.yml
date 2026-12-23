@@ -1,5 +1,5 @@
 # Local stack (spec §8): `cp .env.example .env && docker compose up --build`.
-# Default services: api + postgres. Jaeger joins later under `profiles: [observability]` (ADR-0005). No Prometheus container: any
+# Default services: api + postgres. Jaeger runs under `profiles: [observability]` (ADR-0005). No Prometheus container: any
 # Prometheus can scrape `api:3000/metrics` (ADR-0005 implementation note 2026-12-23).
 
 services:
@@ -40,6 +40,8 @@ services:
       # .env points DATABASE_URL at localhost for local development; inside Compose the host is `postgres`.
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public
       PORT: 3000
+      # Traces go to the `jaeger` service (profile `observability`); without it the export fails silently (ADR-0005).
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
     ports:
       - '${PORT:-3000}:3000'
     depends_on:
@@ -63,7 +65,15 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-  # Observability (feature `tracing`): `jaeger` goes here with `profiles: [observability]`.
+  # Traces (feature `tracing`, ADR-0005): `docker compose --profile observability up --build`, then http://localhost:16686.
+  # All-in-one Jaeger v2 with in-memory storage: traces are lost on restart (local use only).
+  jaeger:
+    profiles: [observability]
+    image: jaegertracing/jaeger:2.23.0
+    ports:
+      - '${JAEGER_UI_PORT:-16686}:16686'
+      - '${JAEGER_OTLP_PORT:-4318}:4318'
+    restart: unless-stopped
 
 volumes:
   pgdata:

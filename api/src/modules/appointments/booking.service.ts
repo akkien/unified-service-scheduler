@@ -4,6 +4,7 @@ import { CLOCK, type Clock } from '../../common/clock';
 import type { Env } from '../../common/config/env.schema';
 import { recordBookingAttempt } from '../../observability/booking-outcome/booking-attempts';
 import { mapPrismaError } from '../../prisma/map-prisma-error';
+import { type AttemptStep, inAllocateSpan } from './allocate-span';
 import {
   AppointmentsRepository,
   type DealershipSchedule,
@@ -64,7 +65,7 @@ interface Resources {
 }
 
 /** An attempt rejected by an exclusion constraint, logged once the next selection shows which resource was taken. */
-interface PendingConflict {
+export interface PendingConflict {
   readonly attempt: number;
   readonly previous: Resources;
   readonly dbMessage: string;
@@ -147,49 +148,66 @@ export class BookingService {
     let pending: PendingConflict | undefined;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      let chosen: Resources | undefined;
-      try {
-        return await this.repository.withTransaction(async (tx) => {
-          recordBookingAttempt(); // `attempts` of the booking outcome log (spec AC-28)
-          const { command, interval, dealership } = allocation;
-          await this.repository.lockForBooking(tx, dealership.id, command.vehicleId);
-          // A twin request with the same key and body holds the same locks, so it committed before we got here: replay it
-          // instead of failing step 7 with VEHICLE_ALREADY_BOOKED (ADR-0008, ADR-0009).
-          const twin = await this.replayFor(command.idempotency, tx);
-          if (twin !== undefined) return twin;
-          chosen = requireResources(await this.checkAvailability(allocation, pending, tx));
-          const row = await this.repository.insertAppointment(tx, {
-            dealershipId: command.dealershipId,
-            customerId: command.customerId,
-            vehicleId: command.vehicleId,
-            serviceTypeId: command.serviceTypeId,
-            serviceBayId: chosen.bay.id,
-            technicianId: chosen.technician.id,
-            interval,
-            idempotency: command.idempotency,
-          });
-          return {
-            appointment: toBookedAppointment(row, chosen, dealership.timeZone),
-            replayed: false,
-          };
-        });
-      } catch (error) {
-        const violation = mapPrismaError(error);
-        // Waited longer than lock_timeout for the dealership / vehicle lock: the slot could not be secured; no retry (ADR-0009).
-        if (violation?.kind === 'lock-timeout') throw new ConcurrentBookingConflictError();
-        // Same key, different body (so different locks), inserted concurrently: the UNIQUE index decides; re-read (ADR-0008).
-        if (violation?.kind === 'unique' && violation.target === 'idempotency_key') {
-          const winner = await this.replayFor(allocation.command.idempotency);
-          if (winner !== undefined) return winner;
-          throw error;
-        }
-        if (violation?.kind !== 'overlap' || chosen === undefined) throw error;
-        pending = { attempt, previous: chosen, dbMessage: violation.dbMessage };
-      }
+      const step = await inAllocateSpan(attempt, () =>
+        this.attemptAllocation(allocation, attempt, pending),
+      );
+      if (step.kind === 'done') return step.result;
+      pending = step.pending;
     }
 
     requireResources(await this.checkAvailability(allocation, pending));
     throw new ConcurrentBookingConflictError();
+  }
+
+  /** One attempt: a booking or replay (`done`), an exclusion violation to retry (`retry`), or a thrown error that ends the request. */
+  private async attemptAllocation(
+    allocation: Allocation,
+    attempt: number,
+    pending: PendingConflict | undefined,
+  ): Promise<AttemptStep> {
+    let chosen: Resources | undefined;
+    try {
+      const result = await this.repository.withTransaction(async (tx) => {
+        recordBookingAttempt(); // `attempts` of the booking outcome log (spec AC-28)
+        const { command, interval, dealership } = allocation;
+        await this.repository.lockForBooking(tx, dealership.id, command.vehicleId);
+        // A twin request with the same key and body holds the same locks, so it committed before we got here: replay it
+        // instead of failing step 7 with VEHICLE_ALREADY_BOOKED (ADR-0008, ADR-0009).
+        const twin = await this.replayFor(command.idempotency, tx);
+        if (twin !== undefined) return twin;
+        chosen = requireResources(await this.checkAvailability(allocation, pending, tx));
+        const row = await this.repository.insertAppointment(tx, {
+          dealershipId: command.dealershipId,
+          customerId: command.customerId,
+          vehicleId: command.vehicleId,
+          serviceTypeId: command.serviceTypeId,
+          serviceBayId: chosen.bay.id,
+          technicianId: chosen.technician.id,
+          interval,
+          idempotency: command.idempotency,
+        });
+        return {
+          appointment: toBookedAppointment(row, chosen, dealership.timeZone),
+          replayed: false,
+        };
+      });
+      return { kind: 'done', result };
+    } catch (error) {
+      const violation = mapPrismaError(error);
+      // Waited longer than lock_timeout for the dealership / vehicle lock: the slot could not be secured; no retry (ADR-0009).
+      if (violation?.kind === 'lock-timeout') throw new ConcurrentBookingConflictError();
+      // Same key, different body (so different locks), inserted concurrently: the UNIQUE index decides; re-read (ADR-0008).
+      if (violation?.kind === 'unique' && violation.target === 'idempotency_key') {
+        const winner = await this.replayFor(allocation.command.idempotency);
+        if (winner !== undefined) return { kind: 'done', result: winner };
+        throw error;
+      }
+      if (violation?.kind !== 'overlap' || chosen === undefined) throw error;
+      return {
+        kind: 'retry',
+        pending: { attempt, previous: chosen, dbMessage: violation.dbMessage },
+      };
+    }
   }
 
   /**

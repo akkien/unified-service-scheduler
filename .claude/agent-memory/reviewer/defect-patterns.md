@@ -15,3 +15,15 @@ metadata:
 
 **Why:** these slipped past the implementer's own test step.
 **How to apply:** check them early in every review touching middleware or tests.
+
+- OTel: with `@opentelemetry/instrumentation-express`, code inside an `app.use` middleware sees the Express *middleware* span
+  (`middleware - <fnName>`) as `trace.getActiveSpan()`, not the HTTP server span (verified 2026-12-23 with a scratch NodeSDK run).
+  Tests that stand in for the HTTP instrumentation with a hand-made server span (tracing.int-spec) cannot catch this. Raised in
+  `tracing` review: `request.id` attribute and `traceresponse` span id land on the middleware span. Ignored requests
+  (`ignoreIncomingRequestHook`) run under `suppressTracing`, so Prisma/pg spans of `/health/ready` are NOT orphaned — don't flag that.
+
+- Scripts polling Jaeger (`scripts/trace-check.sh`) that stop at "trace exists" race the BatchSpanProcessor: child spans can be exported
+  in an earlier batch than the root server span. Poll until the specific span you assert on is present. Raised as NIT 2026-12-23.
+- Verifying OTel behaviour for real: run `dist/main` from the scratchpad cwd (so `.env` is not loaded) with
+  `node --import <api>/otel-register.mjs --require <api>/dist/tracing.js <api>/dist/main`, `OTEL_TRACES_EXPORTER=console`,
+  a dead `DATABASE_URL` and `NODE_PATH=<api>/node_modules`; a GET on `/api/v1/dealerships` (500) still yields the full span tree.

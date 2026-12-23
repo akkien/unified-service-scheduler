@@ -5,6 +5,7 @@ import { LoggerModule, type Params } from 'nestjs-pino';
 import type { DestinationStream, LevelWithSilent } from 'pino';
 import { REQUEST_ID_HEADER, resolveRequestId } from '../../common/correlation';
 import type { Env } from '../../common/config/env.schema';
+import { traceLogFields } from '../tracing/trace-context';
 
 /** Sets `req.id` once per request; logger, response header and problem+json body all read it (spec AC-23). */
 export function assignRequestId(req: IncomingMessage, res: ServerResponse): string {
@@ -28,8 +29,8 @@ export function requestLogLevel(
 }
 
 /**
- * pino JSON logs to stdout (ADR-0005). Every request line carries `requestId`; request / response
- * serializers keep method, url and status only — no headers or bodies (no PII).
+ * pino JSON logs to stdout (ADR-0005). Every request line carries `requestId`, and `traceId` / `spanId` when tracing is on (AC-23);
+ * request / response serializers keep method, url and status only — no headers or bodies (no PII).
  */
 @Module({})
 export class AppLoggerModule {
@@ -43,6 +44,8 @@ export class AppLoggerModule {
             pinoHttp: {
               level: config.get('LOG_LEVEL', { infer: true }),
               stream: destination,
+              // Read when each line is written, so it is the span active at that moment; `{}` with tracing off.
+              mixin: () => traceLogFields(),
               genReqId: assignRequestId,
               customLogLevel: requestLogLevel,
               quietReqLogger: true,

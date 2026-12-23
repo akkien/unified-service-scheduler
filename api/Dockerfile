@@ -43,10 +43,11 @@ ENV NODE_ENV=production \
 WORKDIR /app
 COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
-COPY --chown=node:node package.json ./
+COPY --chown=node:node package.json otel-register.mjs ./
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \
   CMD ["node", "-e", "fetch('http://127.0.0.1:' + (process.env.PORT ?? 3000) + '/health/live').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 # Exec form: node is PID 1's child under `init: true` and receives SIGTERM → Nest enableShutdownHooks.
-CMD ["node", "dist/main"]
+# The OTel ESM hook, then the SDK, load before the app (tracing, ADR-0005); OTEL_SDK_DISABLED=true turns tracing off.
+CMD ["node", "--import", "./otel-register.mjs", "--require", "./dist/tracing.js", "dist/main"]

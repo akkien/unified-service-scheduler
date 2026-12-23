@@ -46,3 +46,11 @@ Engineer decisions for `idempotent-booking` (2026-12-22, in spec FR-1/FR-7, ADR-
 
 - Key = 1–128 chars 0x21–0x7E, validated by a custom param decorator (`400` naming `Idempotency-Key`); hash = SHA-256 of `JSON.stringify(request.body)` computed in the controller (field order/values count, no normalisation; ADR-0008 "canonical" wording kept).
 - Second key lookup inside the booking tx right after the advisory locks (same body ⇒ same locks ⇒ twin already committed); P2002 re-read kept for different-body races across dealerships.
+
+Engineer decisions for `tracing` (2026-12-23); not findings:
+
+- Deps: @opentelemetry/api, sdk-node, instrumentation (+http/express/nestjs-core/pg), @prisma/instrumentation 7.10.1; dev sdk-trace,
+  context-async-hooks. `traceresponse` header (W3C L2) exposed via CORS; `traceparent` allowed. Jaeger check in CI compose job.
+- `/health/*` and `/metrics` untraced; `yarn start:dev` has no tracing; pino `mixin` instead of instrumentation-pino; SIGTERM flush best effort.
+- Second pass (2026-12-23): HTTP server span default attributes incl. client IP / user agent accepted (noted in ADR-0005) — never re-raise.
+  Span flush via Nest `onApplicationShutdown` provider (`TracingShutdown`) fed by a module-level registry set in `tracing.ts`.

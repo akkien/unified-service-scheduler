@@ -73,7 +73,7 @@ flowchart LR
 ```
 
 Runtime topology in Docker Compose: `api`, `postgres`; `jaeger` under the profile `observability` (+ `web` under `demo`).
-Tracing is a stretch feature; Compose runs no Prometheus, which any Prometheus can add by scraping `/metrics` (ADR-0005 implementation notes).
+Compose runs no Prometheus; any Prometheus can scrape `/metrics` (ADR-0005 implementation notes).
 
 ## 2. Components
 
@@ -91,7 +91,7 @@ Tracing is a stretch feature; Compose runs no Prometheus, which any Prometheus c
 | **Observability** | Logger, metrics registry and `/metrics`, OTel SDK bootstrap (section 5). |
 | **PrismaService** | Single DB client, transactions, error mapping (ADR-0002). |
 | **PostgreSQL** | Source of truth and final guard against double-booking via exclusion constraints (ADR-0003). |
-| **Prometheus / Jaeger** | Metrics and tracing back-ends: Jaeger runs locally in Compose; Prometheus is external (scrapes `/metrics`). Replaceable by any Prometheus/OTLP-compatible service. |
+| **Prometheus / Jaeger** | Metrics and tracing back-ends: Jaeger runs locally in Compose (profile `observability`); Prometheus is external (scrapes `/metrics`). Replaceable by any Prometheus/OTLP-compatible service. |
 
 ## 3. Data flow
 
@@ -201,13 +201,18 @@ Errors log `code` and (for 5xx) the stack; request bodies and customer details a
 
 Suggested alerts (production): 5xx rate > 1 % for 5 min; booking p95 > 500 ms; sudden rise in `CONCURRENT_BOOKING_CONFLICT`; readiness failing.
 
-**Tracing** *(stretch)* — OTel SDK started before Nest; auto spans for HTTP, Nest handlers and Prisma queries; manual span
-`booking.allocate` (attributes: `attempt`, `outcome`, `bay.id`, `technician.id`). `traceparent` is propagated
-in and out, so a gateway or front end can join the trace. Exported via OTLP/HTTP to Jaeger locally.
+**Tracing** *(stretch)* — OTel SDK started before Nest (`node --import ./otel-register.mjs --require ./dist/tracing.js`: NestJS 12 is
+ESM-only, so the ESM loader hook comes first); auto spans for HTTP, Express, Nest handlers, Prisma operations and pg queries
+(parameterised SQL text only); manual span `booking.allocate` per allocation attempt (attributes: `attempt`, `outcome` =
+`confirmed` / `replayed` / `overlap` / error code, `bay.id`, `technician.id`). An inbound `traceparent` makes the request part of the
+caller's trace; the response hands it back in `traceresponse` (W3C Trace Context Level 2), and the server span carries `request.id`.
+`/health/*` and `/metrics` are not traced. Exported via OTLP/HTTP to Jaeger (Compose profile `observability`); `OTEL_SDK_DISABLED=true`
+turns it off. Logs get `traceId` / `spanId` from the active span (a pino mixin).
 
 **Health** — `/health/live` (process) and `/health/ready` (DB) for container orchestration.
 
-Correlation: `requestId` appears in the response header, the problem+json body, and every log line; `traceId` links logs to Jaeger.
+Correlation: `requestId` appears in the response header, the problem+json body, every log line and the server span (`request.id`);
+`traceId` links logs, the `traceresponse` header and Jaeger.
 
 ## 6. How GenAI assisted the design phase
 > To be completed by the engineering team as the project progresses. Evidence lives in [ai-log.md](ai-log.md).

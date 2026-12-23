@@ -2,7 +2,6 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { LoggerService } from '@nestjs/common';
 import type { Logger as PinoLogger } from 'pino';
 import { problemCodeOf } from '../../common/filters/problem-code';
-import { assignRequestId } from '../logger/logger.module';
 import type { Metrics } from '../metrics/metrics';
 import { runWithBookingAttempts } from './booking-attempts';
 import { bookingIds, bookingOutcome } from './booking-outcome';
@@ -21,8 +20,8 @@ function pathOf(url: string | undefined): string {
 /**
  * One `booking.outcome` log line per booking request, written when the response finishes (spec AC-28, ADR-0005), and the matching
  * `booking_requests_total{outcome}` and `booking_allocation_retries_total` increments (spec AC-24). Registered with
- * `app.use` before Nest's body parser, so malformed JSON is logged too. Sets `req.id` early with the same function pino-http uses
- * (pino-http keeps an existing id), so the log, the `X-Request-Id` header and the problem body share one `requestId` (AC-23).
+ * `app.use` before Nest's body parser, so malformed JSON is logged too. Its `requestId` is `req.id`, set by
+ * `traceCorrelationMiddleware`, registered before this one (AC-23).
  */
 export function bookingOutcomeMiddleware(
   bookingPath: string,
@@ -35,7 +34,6 @@ export function bookingOutcomeMiddleware(
       next();
       return;
     }
-    if (typeof req.id !== 'string') req.id = assignRequestId(req, res);
     const started = process.hrtime.bigint();
 
     runWithBookingAttempts((attempts) => {

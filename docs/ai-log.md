@@ -18,6 +18,55 @@ and copied here by `/feature complete`; decisions outside a feature are written 
 **Verification performed:** <tests run, manual checks, docs consulted>
 -->
 
+## 2026-12-23 — Feature `tracing` (stretch)
+
+**Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → fresh-stack checks → `review` (changes requested) → fixes →
+`review` (approve with nits) → fixes → `complete`.
+
+**Key prompts:**
+
+- "instrumentation / instrumentation-http look stale and sdk-node is not on npm — still needed?" → the AI showed those were the unscoped
+  names; the `@opentelemetry/*` packages (published 2026-12-16, millions of weekly downloads) were approved.
+- "What does propagating the trace out mean? Explain the CI problem and what tracing is" → explained; engineer chose the `traceresponse`
+  header and a Jaeger check in the CI Compose job; `/health/*` and `/metrics` untraced; `yarn start:dev` without tracing.
+- Reviews: "1–5 as proposed, accept client IP / user agent" and "fix both NITs".
+
+**AI mistakes:**
+
+- What: the first plan listed `@opentelemetry/sdk-trace-base`, deprecated on npm. | Detected by: the AI checking `deprecated` for every
+  package (lesson from `metrics`). | Fix: `@opentelemetry/sdk-trace` before asking for approval.
+- What: span tests used the sdk-trace 2 constructor (`new SimpleSpanProcessor(exporter)`) and read spans synchronously. | Detected by: the
+  tests (no spans; reproduced in plain Node). | Fix: `{ exporter }` and flush before reading. ts-jest did not flag the argument type.
+- What: `request.id` and the `traceresponse` span id were set on the active span, which inside `app.use` is the Express layer span, not
+  the HTTP server span; the AI's own Jaeger dump showed the tag on `middleware - traceCorrelationMiddleware` without being noticed, and the
+  integration stand-in had no layer spans. | Detected by: reviewer subagent (MAJOR). | Fix: the HTTP instrumentation's `requestHook`
+  records the server span; stand-ins open an Express-like layer span (3 tests failed first); `trace-check.sh` asserts the span id and tag.
+- What (review NITs): own SIGTERM listener (swallowed a boot-time SIGTERM, raced Nest's re-kill); `.env.example` implied `yarn start` reads
+  `.env`; duplicated types in `allocate-span.ts`; a dead `req.id` fallback; `trace-check.sh` could stop polling before the server span was
+  exported; an overstated shutdown comment. | Detected by: reviewer subagent. | Fix: Nest `onApplicationShutdown` hook (`TracingShutdown`),
+  wording, type imports, removal, poll for the server span, wording.
+
+**Debugging:**
+
+- Symptom: NestJS 12 is ESM-only while `dist/` is CommonJS. | Root cause: OTel patches ESM only through its loader hook. | How found:
+  `instrumentation-nestjs-core` README at load. | Fix: `node --import ./otel-register.mjs --require ./dist/tracing.js dist/main` in
+  `yarn start` and the Dockerfile; Jest cannot run it, so CI checks a real trace on the Compose stack (`scripts/trace-check.sh`).
+
+**Rejected or changed proposals:**
+
+- Proposal: `@opentelemetry/instrumentation-pino`. | Decision: a pino `mixin`. | Reason: camelCase `traceId` like `requestId`; that
+  package supports pino below 11 only.
+- Proposal: `startNodeSdk()` (newer sdk-node API). | Decision: `NodeSDK`. | Reason: `startNodeSdk` is marked `@experimental`.
+- Proposal (review NIT): strip client IP / user agent from server spans. | Decision: keep (noted in ADR-0005). | Reason: engineer — local
+  Jaeger only.
+
+**Verification performed:** lint, typecheck, Prettier, build, unit (421), integration (275) incl. 7 tracing tests; mutation checks (no mixin
+→ AC-23 test fails; no `inAllocateSpan` → 3 fail; old middleware → 3 fail). Fresh Compose stacks with `--profile observability` (four
+runs): one 86-span trace per booking as a child of the caller's `traceparent`, Nest handler span present, `booking.allocate` with bay /
+technician, Prisma + pg spans with `$n` placeholders only, the same `traceId` in log lines, `traceresponse` = server span with
+`request.id`; no traces for `/health/*` / `/metrics`; no error lines without Jaeger; `scripts/trace-check.sh` passed. The reviewer also ran
+the built app with the real loader read-only and confirmed the server-span fix.
+
 ## 2026-12-23 — Feature `metrics` (stretch)
 
 **Tool / mode:** Claude Code (VS Code), `/feature load` → `start` → `review` (reviewer subagent, changes requested) → fixes → `complete`.

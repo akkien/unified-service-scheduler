@@ -12,6 +12,7 @@ import { HealthModule } from './modules/health/health.module';
 import { ReferenceDataModule } from './modules/reference-data/reference-data.module';
 import { AppLoggerModule } from './observability/logger/logger.module';
 import { MetricsModule } from './observability/metrics/metrics.module';
+import { TracingShutdown } from './observability/tracing/tracing-shutdown';
 import { PrismaModule } from './prisma/prisma.module';
 
 export type AppModuleOptions = Pick<ConfigModuleOptions, 'ignoreEnvFile' | 'envFilePath'> & {
@@ -48,6 +49,7 @@ export class AppModule {
       providers: [
         { provide: APP_PIPE, useFactory: createValidationPipe },
         { provide: APP_FILTER, useClass: ProblemDetailsFilter },
+        TracingShutdown,
       ],
     };
   }

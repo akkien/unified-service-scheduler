@@ -113,7 +113,7 @@ Default context unless stated: dealership D1 open Mon 08:00–18:00 local, servi
 
 ### Reference data & operations (FR-8 – FR-10)
 - **AC-22 Reference data** — `GET /dealerships`, `/service-types`, `/customers` return seeded data with ids usable in FR-1.
-- **AC-23 Correlation** — every response carries `X-Request-Id` (echoes a valid inbound value — 1–128 characters of `[A-Za-z0-9._-]` — else generates a UUID); every log line for the request and every problem+json body contain the same `requestId`; log lines contain `traceId` when tracing is enabled.
+- **AC-23 Correlation** — every response carries `X-Request-Id` (echoes a valid inbound value — 1–128 characters of `[A-Za-z0-9._-]` — else generates a UUID); every log line for the request and every problem+json body contain the same `requestId`; when tracing is enabled, log lines written inside a traced request also contain its `traceId` and `spanId`.
 - **AC-28 Booking outcome log** — every `POST /appointments` response, including `400` for malformed JSON or validation and `500`, produces exactly one JSON log line `{ event: "booking.outcome", outcome, dealershipId, serviceTypeId, attempts, durationMs, requestId }`; `outcome` is `confirmed`, `replayed` (idempotent replay, FR-7) or the error `code`; `attempts` counts the allocation transactions started (0 when the request never reached allocation); `dealershipId` / `serviceTypeId` only when the body carries them as UUIDs; no request body or customer data.
 - **AC-25 Health** — `/health/live` → `200` while the process runs; `/health/ready` → `200` when DB reachable, `503` problem+json `DATABASE_UNAVAILABLE` otherwise.
 

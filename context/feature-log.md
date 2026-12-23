@@ -11,6 +11,15 @@ Feature Roadmap in [project-overview.md](project-overview.md).
 - **Tests:** <n> unit, <n> integration / e2e
 -->
 
+## release-readiness (2026-12-23)
+
+- **Built:** full-codebase review and fixes (graceful shutdown now drains HTTP before closing Prisma; doc drift); spec §7 checks —
+  coverage gate `yarn test:cov` (80 % lines on `modules/appointments`, measured 99.55 %), `scripts/load-check.sh` (latency targets missed
+  at 20 concurrent requests, reported as a known limitation), shutdown under load; tracing off by default in Compose; system-design §6
+  and README AI Collaboration Narrative; demo outline (kept outside the repo) dry-run; clean clone → Compose → tests pass
+- **ACs covered:** — (re-checked all AC-01 – AC-28; spec §7 Reliability / Maintainability / Performance, §8)
+- **Tests:** 421 unit (1 renamed), 1 new integration / e2e (276 total), 10 web
+
 ## tracing (2026-12-23, stretch)
 
 - **Built:** OpenTelemetry SDK preloaded behind the ESM loader (`yarn start`, Docker image): HTTP / Express / Nest / pg / Prisma spans,
